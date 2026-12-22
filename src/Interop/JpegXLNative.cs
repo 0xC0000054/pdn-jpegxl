@@ -82,23 +82,18 @@ namespace JpegXLFileTypePlugin.Interop
             }
         }
 
-        internal static unsafe void SaveImage(RegionPtr<ColorBgra32> sourceRegion,
-                                              EncoderOptions options,
-                                              EncoderImageMetadata metadata,
-                                              ProgressCallback? progressCallback,
-                                              Stream output)
+        internal static void SaveImage(RegionPtr<ColorBgra32> sourceRegion,
+                                       EncoderImageInfo imageInfo,
+                                       EncoderOptions options,
+                                       EncoderImageMetadata metadata,
+                                       ProgressCallback? progressCallback,
+                                       Stream output)
         {
+            using EncoderInputChunkManager encoderInputChunkManager = new(sourceRegion, imageInfo);
             StreamIOCallbacks streamIO = new(output);
 
+            EncoderInputChunkCallbacks inputChunkCallbacks = encoderInputChunkManager.GetEncoderInputChunkCallbacks();
             IOCallbacks callbacks = streamIO.GetIOCallbacks();
-
-            BitmapData bitmapData = new()
-            {
-                scan0 = (byte*)sourceRegion.Ptr,
-                width = (uint)sourceRegion.Width,
-                height = (uint)sourceRegion.Height,
-                stride = (uint)sourceRegion.Stride
-            };
 
             ErrorInfo errorInfo;
 
@@ -106,11 +101,11 @@ namespace JpegXLFileTypePlugin.Interop
 
             if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
             {
-                status = JpegXL_X64.SaveImage(bitmapData, options, metadata, callbacks, ref errorInfo, progressCallback);
+                status = JpegXL_X64.SaveImage(imageInfo, options, metadata, inputChunkCallbacks, callbacks, ref errorInfo, progressCallback);
             }
             else if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64)
             {
-                status = JpegXL_Arm64.SaveImage(bitmapData, options, metadata, callbacks, ref errorInfo, progressCallback);
+                status = JpegXL_Arm64.SaveImage(imageInfo, options, metadata, inputChunkCallbacks, callbacks, ref errorInfo, progressCallback);
             }
             else
             {
@@ -122,7 +117,7 @@ namespace JpegXLFileTypePlugin.Interop
 
             if (status != EncoderStatus.Ok)
             {
-                HandleEncoderError(status, errorInfo, streamIO);
+                HandleEncoderError(status, errorInfo, streamIO, encoderInputChunkManager);
             }
         }
 
@@ -193,19 +188,31 @@ namespace JpegXLFileTypePlugin.Interop
             }
         }
 
-        private static unsafe void HandleEncoderError(EncoderStatus status, ErrorInfo errorInfo, StreamIOCallbacks streamIO)
+        private static unsafe void HandleEncoderError(EncoderStatus status,
+                                                      ErrorInfo errorInfo,
+                                                      StreamIOCallbacks streamIO,
+                                                      EncoderInputChunkManager inputChunkManager)
         {
             if (status == EncoderStatus.EncodeError)
             {
-                string message = new(errorInfo.errorMessage);
+                ExceptionDispatchInfo? exceptionDispatchInfo = inputChunkManager.ExceptionInfo;
 
-                if (string.IsNullOrWhiteSpace(message))
+                if (exceptionDispatchInfo != null)
                 {
-                    throw new FormatException("An unspecified error occurred when encoding the image.");
+                    exceptionDispatchInfo.Throw();
                 }
                 else
                 {
-                    throw new FormatException(message);
+                    string message = new(errorInfo.errorMessage);
+
+                    if (string.IsNullOrWhiteSpace(message))
+                    {
+                        throw new FormatException("An unspecified error occurred when encoding the image.");
+                    }
+                    else
+                    {
+                        throw new FormatException(message);
+                    }
                 }
             }
             else if (status == EncoderStatus.WriteError)

@@ -29,8 +29,8 @@ public:
     const JxlPixelFormat& GetPixelFormat() const;
     const JxlPixelFormat* GetPixelFormatPtr() const;
 
-    DecoderImageFormat GetDecoderImageFormat() const;
-    void SetDecoderImageFormat(DecoderImageFormat format);
+    ImageColorSpace GetImageColorSpace() const;
+    void SetImageColorSpace(ImageColorSpace format);
 
     ImageChannelRepresentation GetImageChannelRepresentation() const;
     void SetImageChannelRepresentation(ImageChannelRepresentation representation);
@@ -49,7 +49,7 @@ private:
     mutable JxlResizableParallelRunnerPtr runner;
     const uint8_t* imageData;
     size_t imageDataSize;
-    DecoderImageFormat decoderImageFormat;
+    ImageColorSpace decoderImageFormat;
     ImageChannelRepresentation imageChannelRepresentation;
     uint32_t cmykBlackChannelIndex;
     JxlBasicInfo basicInfo;

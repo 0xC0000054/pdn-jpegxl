@@ -14,20 +14,11 @@
 
 #include <stdint.h>
 
-struct BitmapData
+enum class ImageColorSpace : int32_t
 {
-    uint8_t* scan0;
-    uint32_t width;
-    uint32_t height;
-    uint32_t stride;
-};
-
-struct ColorBgra
-{
-    uint8_t b;
-    uint8_t g;
-    uint8_t r;
-    uint8_t a;
+    Gray = 0,
+    Rgb,
+    Cmyk
 };
 
 enum class ImageChannelRepresentation : int32_t
@@ -101,20 +92,6 @@ enum class CicpVideoFullRangeFlag : uint8_t
 {
     Narrow = 0, // Narrow ("limited"/"studio swing") range, e.g. 16-235 for 8-bit luma
     Full = 1    // Full range: the signal occupies the full numeric range of the encoding
-};
-
-typedef bool(__stdcall* ProgressProc)(int32_t progressPrecentage);
-
-// The I/O Callbacks return a Windows HRESULT, we do not include Windows.h
-// in this header to avoid naming conflicts with method names in other files.
-
-typedef int32_t(__stdcall* WriteCallback)(const uint8_t* buffer, size_t sizeInBytes);
-typedef int32_t(__stdcall* SeekCallback)(uint64_t position);
-
-struct IOCallbacks
-{
-    WriteCallback Write;
-    SeekCallback Seek;
 };
 
 struct ErrorInfo

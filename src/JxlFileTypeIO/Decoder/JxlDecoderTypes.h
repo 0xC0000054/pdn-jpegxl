@@ -31,13 +31,6 @@ enum class DecoderStatus : int32_t
     InvalidFileSignature,
 };
 
-enum class DecoderImageFormat : int32_t
-{
-    Gray = 0,
-    Rgb,
-    Cmyk
-};
-
 // RGB color encodings are reported via setCicpColorInfo; only the two gray encodings use this enum. (Gray
 // images are loaded as RGB because WIC has poor gray-to-RGB support.)
 enum class KnownColorProfile : int32_t
@@ -59,7 +52,7 @@ enum class SetCicpColorInfoResult : int32_t
 typedef void(__stdcall* DecoderSetBasicInfo)(
     int32_t width,
     int32_t height,
-    DecoderImageFormat format,
+    ImageColorSpace format,
     ImageChannelRepresentation channelFormat,
     bool hasTransparency);
 typedef bool(__stdcall* DecoderSetMetadata)(uint8_t* data, size_t length);

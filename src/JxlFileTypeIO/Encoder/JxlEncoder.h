@@ -16,9 +16,10 @@
 #include "JxlEncoderTypes.h"
 
 EncoderStatus EncoderWriteImage(
-    const BitmapData* bitmap,
+    const EncoderImageInfo* bitmap,
     const EncoderOptions* options,
     const EncoderImageMetadata* metadata,
+    EncoderInputChunkCallbacks* chunkCallbacks,
     IOCallbacks* callbacks,
     ErrorInfo* errorInfo,
     ProgressProc progressCallback);

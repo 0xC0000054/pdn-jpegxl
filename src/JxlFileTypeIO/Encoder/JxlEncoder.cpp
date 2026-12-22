@@ -11,8 +11,8 @@
 ////////////////////////////////////////////////////////////////////////
 
 #include "JxlEncoder.h"
+#include "ChunkedFrameInputSource.h"
 #include "OutputProcessor.h"
-#include "PixelFormatConversion.h"
 #include <jxl/encode_cxx.h>
 #include <array>
 #include <stdexcept>
@@ -22,13 +22,6 @@
 
 namespace
 {
-    enum class OutputPixelFormat
-    {
-        Gray,
-        GrayAlpha,
-        Rgb,
-        Rgba
-    };
 
     // Builds an enumerated JxlColorEncoding from CICP code points (ITU-T H.273). Returns false if the primaries
     // or transfer characteristics have no JPEG XL equivalent; the caller treats that as an error, because the
@@ -90,54 +83,6 @@ namespace
         return true;
     }
 
-    OutputPixelFormat GetOutputPixelFormat(const BitmapData* bitmap, bool hasColorProfile)
-    {
-        bool isGray = true;
-        bool hasTransparency = false;
-
-        const size_t width = static_cast<size_t>(bitmap->width);
-        const size_t height = static_cast<size_t>(bitmap->height);
-        const size_t stride = static_cast<size_t>(bitmap->stride);
-        const uint8_t* scan0 = bitmap->scan0;
-
-        for (size_t y = 0; y < height; y++)
-        {
-            const ColorBgra* ptr = reinterpret_cast<const ColorBgra*>(scan0 + (y * stride));
-
-            for (size_t x = 0; x < width; x++)
-            {
-                if (!(ptr->r == ptr->g && ptr->g == ptr->b))
-                {
-                    isGray = false;
-                }
-
-                if (ptr->a < 255)
-                {
-                    hasTransparency = true;
-                }
-
-                ptr++;
-            }
-        }
-
-        OutputPixelFormat format;
-
-        // Don't auto-convert images with a color profile (ICC or CICP) to gray scale.
-        // The image's profile is RGB, and RGB profiles should not be used with a gray scale image.
-        // Over in JpegXLSave we are careful to only allow images with an sRGB color profile to be
-        // converted to gray scale.
-        if (isGray && !hasColorProfile)
-        {
-            format = hasTransparency ? OutputPixelFormat::GrayAlpha : OutputPixelFormat::Gray;
-        }
-        else
-        {
-            format = hasTransparency ? OutputPixelFormat::Rgba : OutputPixelFormat::Rgb;
-        }
-
-        return format;
-    }
-
     bool ReportProgress(ProgressProc progressProc, int32_t progressPercentage)
     {
         bool shouldContinue = true;
@@ -149,72 +94,18 @@ namespace
 
         return shouldContinue;
     }
-
-    EncoderStatus AddFrame(
-        const BitmapData* bitmap,
-        const JxlBasicInfo& basicInfo,
-        const JxlEncoderFrameSettings* frameSettings,
-        const OutputProcessor& outputProcessor,
-        ErrorInfo* errorInfo)
-    {
-        const uint32_t numberOfChannels = basicInfo.num_color_channels + basicInfo.num_extra_channels;
-
-        std::vector<uint8_t> frameBuffer;
-        frameBuffer.resize(static_cast<size_t>(basicInfo.xsize) * basicInfo.ysize * numberOfChannels);
-
-        switch (numberOfChannels)
-        {
-        case 1:
-            PixelFormatConversion::BgraToGray(bitmap, frameBuffer.data());
-            break;
-        case 2:
-            PixelFormatConversion::BgraToGrayAlpha(bitmap, frameBuffer.data());
-            break;
-        case 3:
-            PixelFormatConversion::BgraToRgb(bitmap, frameBuffer.data());
-            break;
-        case 4:
-            PixelFormatConversion::BgraToRgba(bitmap, frameBuffer.data());
-            break;
-        default:
-            return EncoderStatus::EncodeError;
-        }
-
-        JxlPixelFormat format{};
-        format.num_channels = numberOfChannels;
-        format.data_type = JXL_TYPE_UINT8;
-        format.endianness = JXL_NATIVE_ENDIAN;
-
-        EncoderStatus status = EncoderStatus::Ok;
-
-        if (JxlEncoderAddImageFrame(
-            frameSettings,
-            &format,
-            frameBuffer.data(),
-            frameBuffer.size()) != JXL_ENC_SUCCESS)
-        {
-            status = outputProcessor.GetWriteStatus();
-
-            if (status == EncoderStatus::Ok)
-            {
-                SetErrorMessage(errorInfo, "JxlEncoderAddImageFrame failed.");
-                status = EncoderStatus::EncodeError;
-            }
-        }
-
-        return status;
-    }
 }
 
 EncoderStatus EncoderWriteImage(
-    const BitmapData* bitmap,
+    const EncoderImageInfo* imageInfo,
     const EncoderOptions* options,
     const EncoderImageMetadata* metadata,
+    EncoderInputChunkCallbacks* chunkCallbacks,
     IOCallbacks* callbacks,
     ErrorInfo* errorInfo,
     ProgressProc progressCallback)
 {
-    if (!bitmap || !options || !callbacks || !metadata)
+    if (!imageInfo || !options || !chunkCallbacks || !callbacks || !metadata)
     {
         return EncoderStatus::NullParameter;
     }
@@ -226,20 +117,11 @@ EncoderStatus EncoderWriteImage(
             return EncoderStatus::UserCanceled;
         }
 
-        const OutputPixelFormat outputPixelFormat = GetOutputPixelFormat(
-            bitmap,
-            metadata->iccProfileSize > 0 || metadata->hasCicpColorInfo);
-
-        if (!ReportProgress(progressCallback, 5))
-        {
-            return EncoderStatus::UserCanceled;
-        }
-
         auto runner = JxlResizableParallelRunnerMake(nullptr);
 
         JxlResizableParallelRunnerSetThreads(
             runner.get(),
-            JxlResizableParallelRunnerSuggestThreads(bitmap->width, bitmap->height));
+            JxlResizableParallelRunnerSuggestThreads(imageInfo->width, imageInfo->height));
 
         auto enc = JxlEncoderMake(nullptr);
 
@@ -268,45 +150,53 @@ EncoderStatus EncoderWriteImage(
             return EncoderStatus::EncodeError;
         }
 
+        if (!ReportProgress(progressCallback, 5))
+        {
+            return EncoderStatus::UserCanceled;
+        }
+
         JxlBasicInfo basicInfo;
         JxlEncoderInitBasicInfo(&basicInfo);
 
-        basicInfo.xsize = bitmap->width;
-        basicInfo.ysize = bitmap->height;
+        basicInfo.xsize = imageInfo->width;
+        basicInfo.ysize = imageInfo->height;
         basicInfo.bits_per_sample = 8;
         basicInfo.exponent_bits_per_sample = 0;
         basicInfo.uses_original_profile = options->lossless;
         basicInfo.alpha_exponent_bits = 0;
         basicInfo.alpha_premultiplied = false;
 
-        switch (outputPixelFormat)
+        switch (imageInfo->colorSpace)
         {
-        case OutputPixelFormat::Gray:
+        case ImageColorSpace::Gray:
             basicInfo.num_color_channels = 1;
-            basicInfo.num_extra_channels = 0;
-            basicInfo.alpha_bits = 0;
             break;
-        case OutputPixelFormat::GrayAlpha:
-            basicInfo.num_color_channels = 1;
-            basicInfo.num_extra_channels = 1;
-            basicInfo.alpha_bits = basicInfo.bits_per_sample;
-            break;
-        case OutputPixelFormat::Rgb:
+        case ImageColorSpace::Rgb:
             basicInfo.num_color_channels = 3;
-            basicInfo.num_extra_channels = 0;
-            basicInfo.alpha_bits = 0;
             break;
-        case OutputPixelFormat::Rgba:
-            basicInfo.num_color_channels = 3;
-            basicInfo.num_extra_channels = 1;
-            basicInfo.alpha_bits = basicInfo.bits_per_sample;
-            break;
+        case ImageColorSpace::Cmyk:
+        default:
+            SetErrorMessage(errorInfo, "Unsupported input color space.");
+            return EncoderStatus::EncodeError;
         }
 
-        if (!ReportProgress(progressCallback, 15))
+        if (imageInfo->hasTransparency)
         {
-            return EncoderStatus::UserCanceled;
+            basicInfo.num_extra_channels = 1;
+            basicInfo.alpha_bits = basicInfo.bits_per_sample;
         }
+        else
+        {
+            basicInfo.num_extra_channels = 0;
+            basicInfo.alpha_bits = 0;
+        }
+
+        JxlPixelFormat pixelFormat{};
+        pixelFormat.num_channels = basicInfo.num_color_channels + basicInfo.num_extra_channels;
+        pixelFormat.data_type = JXL_TYPE_UINT8;
+        pixelFormat.endianness = JXL_NATIVE_ENDIAN;
+
+        ChunkedFrameInputSource chunkedFrameInputSource(chunkCallbacks, pixelFormat);
 
         if (JxlEncoderSetBasicInfo(enc.get(), &basicInfo) != JXL_ENC_SUCCESS)
         {
@@ -314,7 +204,7 @@ EncoderStatus EncoderWriteImage(
             return EncoderStatus::EncodeError;
         }
 
-        if (!ReportProgress(progressCallback, 20))
+        if (!ReportProgress(progressCallback, 10))
         {
             return EncoderStatus::UserCanceled;
         }
@@ -349,7 +239,7 @@ EncoderStatus EncoderWriteImage(
         else
         {
             JxlColorEncoding colorEncoding{};
-            bool isGray = outputPixelFormat == OutputPixelFormat::Gray || outputPixelFormat == OutputPixelFormat::GrayAlpha;
+            bool isGray = imageInfo->colorSpace == ImageColorSpace::Gray;
 
             JxlColorEncodingSetToSRGB(&colorEncoding, isGray);
             // Use the relative colorimetric intent to match the JPEG XL reference encoder (cjxl), which always
@@ -428,7 +318,21 @@ EncoderStatus EncoderWriteImage(
             90,
             5);
 
-        EncoderStatus status = AddFrame(bitmap, basicInfo, frameSettings, outputProcessor, errorInfo);
+        EncoderStatus status = EncoderStatus::Ok;
+
+        if (JxlEncoderAddChunkedFrame(
+            frameSettings,
+            true,
+            chunkedFrameInputSource.ToJxlChunkedFrameInputSource()) != JXL_ENC_SUCCESS)
+        {
+            status = outputProcessor.GetWriteStatus();
+
+            if (status == EncoderStatus::Ok)
+            {
+                SetErrorMessage(errorInfo, "JxlEncoderAddChunkedFrame failed.");
+                status = EncoderStatus::EncodeError;
+            }
+        }
 
         if (status != EncoderStatus::Ok)
         {

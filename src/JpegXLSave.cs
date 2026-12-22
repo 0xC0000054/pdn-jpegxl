@@ -59,7 +59,11 @@ namespace JpegXLFileTypePlugin
             EncoderOptions options = new(quality, lossless, effort);
             EncoderImageMetadata metadata = CreateImageMetadata(input);
 
-            JpegXLNative.SaveImage(compositeLock.AsRegionPtr(), options, metadata, progressCallback, output);
+            (JpegXLColorSpace colorSpace, bool hasTransparency) = AnalyzeImage(compositeLock.AsRegionPtr(), metadata);
+
+            EncoderImageInfo imageInfo = new(input.Size, colorSpace, hasTransparency);
+
+            JpegXLNative.SaveImage(compositeLock.AsRegionPtr(), imageInfo, options, metadata, progressCallback, output);
         }
 
         private static EncoderImageMetadata CreateImageMetadata(IReadOnlyFileTypeDocument input)
@@ -163,6 +167,39 @@ namespace JpegXLFileTypePlugin
             }
 
             return items.Count == 0 ? null : items;
+        }
+
+        private static (JpegXLColorSpace, bool hasTransparency) AnalyzeImage(RegionPtr<ColorBgra32> region, EncoderImageMetadata metadata)
+        {
+            bool gray = true;
+            bool hasTransparency = false;
+
+            foreach (RegionRowPtr<ColorBgra32> row in region.Rows)
+            {
+                foreach (ColorBgra32 pixel in row)
+                {
+                    if (!(pixel.R == pixel.G && pixel.G == pixel.B))
+                    {
+                        gray = false;
+                    }
+
+                    if (pixel.A < 255)
+                    {
+                        hasTransparency = true;
+                    }
+                }
+            }
+
+            // Don't auto-convert images with a color profile (ICC or CICP) to gray scale.
+            // The image's profile is RGB, and RGB profiles should not be used with a gray scale image.
+            if (gray && metadata.iccProfile.IsEmpty && !metadata.hasCicpColorInfo)
+            {
+                return (JpegXLColorSpace.Gray, hasTransparency);
+            }
+            else
+            {
+                return (JpegXLColorSpace.Rgb, hasTransparency);
+            }
         }
     }
 }

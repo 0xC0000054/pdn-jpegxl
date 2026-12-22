@@ -31,9 +31,10 @@ namespace JpegXLFileTypePlugin.Interop
 
         [LibraryImport(DllName)]
         [UnmanagedCallConv(CallConvs = new System.Type[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
-        internal static partial EncoderStatus SaveImage(in BitmapData bitmap,
+        internal static partial EncoderStatus SaveImage(in EncoderImageInfo imageInfo,
                                                         in EncoderOptions options,
                                                         in EncoderImageMetadata metadata,
+                                                        in EncoderInputChunkCallbacks inputChunkCallbacks,
                                                         in IOCallbacks callbacks,
                                                         ref ErrorInfo errorInfo,
                                                         [MarshalAs(UnmanagedType.FunctionPtr)] ProgressCallback? progressCallback);

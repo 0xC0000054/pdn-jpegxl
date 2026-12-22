@@ -203,10 +203,10 @@
     <ClInclude Include="Decoder\DecoderContext.h" />
     <ClInclude Include="Decoder\JxlDecoder.h" />
     <ClInclude Include="Decoder\JxlDecoderTypes.h" />
+    <ClInclude Include="Encoder\ChunkedFrameInputSource.h" />
     <ClInclude Include="Encoder\JxlEncoder.h" />
     <ClInclude Include="Encoder\JxlEncoderTypes.h" />
     <ClInclude Include="Encoder\OutputProcessor.h" />
-    <ClInclude Include="Encoder\PixelFormatConversion.h" />
     <ClInclude Include="JxlFileTypeIO.h" />
     <ClInclude Include="resource.h" />
   </ItemGroup>
@@ -214,9 +214,9 @@
     <ClCompile Include="Common.cpp" />
     <ClCompile Include="Decoder\DecoderContext.cpp" />
     <ClCompile Include="Decoder\JxlDecoder.cpp" />
+    <ClCompile Include="Encoder\ChunkedFrameInputSource.cpp" />
     <ClCompile Include="Encoder\JxlEncoder.cpp" />
     <ClCompile Include="Encoder\OutputProcessor.cpp" />
-    <ClCompile Include="Encoder\PixelFormatConversion.cpp" />
     <ClCompile Include="JxlFileTypeIO.cpp" />
   </ItemGroup>
   <ItemGroup>

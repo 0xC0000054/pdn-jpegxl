@@ -20,7 +20,7 @@ DecoderContext::DecoderContext(const uint8_t* imageDataBuffer, size_t imageDataB
       dec(JxlDecoderMake(nullptr)),
       basicInfo{},
       pixelFormat{ 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 },
-      decoderImageFormat(DecoderImageFormat::Gray),
+      decoderImageFormat(ImageColorSpace::Gray),
       cmykBlackChannelIndex(std::numeric_limits<uint32_t>::max())
 {
     if (!dec)
@@ -61,12 +61,12 @@ const JxlPixelFormat* DecoderContext::GetPixelFormatPtr() const
     return &pixelFormat;
 }
 
-DecoderImageFormat DecoderContext::GetDecoderImageFormat() const
+ImageColorSpace DecoderContext::GetImageColorSpace() const
 {
     return decoderImageFormat;
 }
 
-void DecoderContext::SetDecoderImageFormat(DecoderImageFormat format)
+void DecoderContext::SetImageColorSpace(ImageColorSpace format)
 {
     decoderImageFormat = format;
 }

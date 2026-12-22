@@ -357,7 +357,7 @@ namespace
 
         auto& basicInfo = context.GetBasicInfo();
         auto& format = context.GetPixelFormat();
-        auto decoderImageFormat = context.GetDecoderImageFormat();
+        auto decoderImageFormat = context.GetImageColorSpace();
 
         do
         {
@@ -431,7 +431,7 @@ namespace
                     return DecoderStatus::DecodeError;
                 }
 
-                if (decoderImageFormat == DecoderImageFormat::Cmyk)
+                if (decoderImageFormat == ImageColorSpace::Cmyk)
                 {
                     if (cmykBlackChannelBuffer.size() == 0)
                     {
@@ -478,7 +478,7 @@ namespace
                     layerNameLengthInBytes = layerNameBuffer.size();
                 }
 
-                if (decoderImageFormat == DecoderImageFormat::Cmyk)
+                if (decoderImageFormat == ImageColorSpace::Cmyk)
                 {
                     if (format.data_type == JXL_TYPE_UINT8)
                     {
@@ -578,7 +578,7 @@ namespace
         bool readingExifBox = false;
         bool readingXmpBox = false;
 
-        DecoderImageFormat decoderImageFormat = DecoderImageFormat::Gray;
+        ImageColorSpace colorSpace = ImageColorSpace::Gray;
         JxlDecoderStatus status = JXL_DEC_ERROR;
 
         do
@@ -627,23 +627,23 @@ namespace
 
                 if (colorChannelCount == 1)
                 {
-                    decoderImageFormat = DecoderImageFormat::Gray;
+                    colorSpace = ImageColorSpace::Gray;
                 }
                 else if (cmykBlackChannelIndex != std::numeric_limits<uint32_t>::max())
                 {
-                    decoderImageFormat = DecoderImageFormat::Cmyk;
+                    colorSpace = ImageColorSpace::Cmyk;
                     context.SetCmykBlackChannelIndex(cmykBlackChannelIndex);
                 }
                 else
                 {
-                    decoderImageFormat = DecoderImageFormat::Rgb;
+                    colorSpace = ImageColorSpace::Rgb;
                 }
 
                 ImageChannelRepresentation channelRepresentation = ImageChannelRepresentation::Uint8;
 
                 if (basicInfo.exponent_bits_per_sample > 0)
                 {
-                    if (decoderImageFormat == DecoderImageFormat::Cmyk)
+                    if (colorSpace == ImageColorSpace::Cmyk)
                     {
                         // WIC cannot represent this CMYK format.
                         SetErrorMessage(errorInfo, "Floating point CMYK images are not supported.");
@@ -679,8 +679,8 @@ namespace
                     }
                 }
 
-                callbacks->setBasicInfo(width, height, decoderImageFormat, channelRepresentation, hasTransparency);
-                context.SetDecoderImageFormat(decoderImageFormat);
+                callbacks->setBasicInfo(width, height, colorSpace, channelRepresentation, hasTransparency);
+                context.SetImageColorSpace(colorSpace);
                 context.SetImageChannelRepresentation(channelRepresentation);
             }
             else if (status == JXL_DEC_COLOR_ENCODING)
@@ -709,7 +709,7 @@ namespace
                         {
                             // If the original profile cannot be used for the output, we fall back to sRGB/sGray for the XYB conversion.
                             JxlColorEncoding fallbackProfile{};
-                            fallbackProfile.color_space = decoderImageFormat == DecoderImageFormat::Gray ? JXL_COLOR_SPACE_GRAY : JXL_COLOR_SPACE_RGB;
+                            fallbackProfile.color_space = colorSpace == ImageColorSpace::Gray ? JXL_COLOR_SPACE_GRAY : JXL_COLOR_SPACE_RGB;
                             fallbackProfile.primaries = JXL_PRIMARIES_SRGB;
                             fallbackProfile.transfer_function = JXL_TRANSFER_FUNCTION_SRGB;
                             fallbackProfile.white_point = JXL_WHITE_POINT_D65;
@@ -764,7 +764,7 @@ namespace
 
                 // CMYK images are only ever described by an ICC profile; a CMYK image with an enumerated
                 // color encoding is malformed, so it falls through to the ICC path below.
-                if (decoderImageFormat != DecoderImageFormat::Cmyk &&
+                if (colorSpace != ImageColorSpace::Cmyk &&
                     JxlDecoderGetColorAsEncodedProfile(
                         context.GetDecoder(),
                         JXL_COLOR_PROFILE_TARGET_DATA,

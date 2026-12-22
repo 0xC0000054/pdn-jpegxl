@@ -12,7 +12,7 @@
 
 #pragma once
 
-#include <stdint.h>
+#include "Common.h"
 
 enum class EncoderStatus : int32_t
 {
@@ -31,6 +31,14 @@ struct EncoderOptions
     bool lossless;
 };
 
+struct EncoderImageInfo
+{
+    uint32_t width;
+    uint32_t height;
+    ImageColorSpace colorSpace;
+    bool hasTransparency;
+};
+
 struct EncoderImageMetadata
 {
     uint8_t* exif;
@@ -46,4 +54,40 @@ struct EncoderImageMetadata
     uint8_t cicpTransferCharacteristics;
     uint8_t cicpMatrixCoefficients;
     uint8_t cicpVideoFullRangeFlag;
+};
+
+typedef bool(__stdcall* ProgressProc)(int32_t progressPrecentage);
+
+// The I/O Callbacks return a Windows HRESULT, we do not include Windows.h
+// in this header to avoid naming conflicts with method names in other files.
+
+typedef int32_t(__stdcall* WriteCallback)(const uint8_t* buffer, size_t sizeInBytes);
+typedef int32_t(__stdcall* SeekCallback)(uint64_t position);
+
+struct IOCallbacks
+{
+    WriteCallback Write;
+    SeekCallback Seek;
+};
+
+typedef void* (__stdcall* EncoderGetColorChannelDataAt)(
+    size_t cropX,
+    size_t cropY,
+    size_t cropWidth,
+    size_t cropHeight,
+    size_t* rowOffset);
+typedef void* (__stdcall* EncoderGeExtraChannelDataAt)(
+    size_t extraChannelIndex,
+    size_t cropX,
+    size_t cropY,
+    size_t cropWidth,
+    size_t cropHeight,
+    size_t* rowOffset);
+typedef void (__stdcall* EncoderReleaseBuffer)(const void* buffer);
+
+struct EncoderInputChunkCallbacks
+{
+    EncoderGetColorChannelDataAt GetColorChannelDataAt;
+    EncoderGeExtraChannelDataAt GetExtraChannelDataAt;
+    EncoderReleaseBuffer ReleaseBuffer;
 };

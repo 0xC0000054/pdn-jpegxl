@@ -30,12 +30,13 @@ DecoderStatus __stdcall LoadImage(
 }
 
 EncoderStatus __stdcall SaveImage(
-    const BitmapData* bitmap,
+    const EncoderImageInfo* imageInfo,
     const EncoderOptions* options,
     const EncoderImageMetadata* metadata,
+    EncoderInputChunkCallbacks* chunkCallbacks,
     IOCallbacks* callbacks,
     ErrorInfo* errorInfo,
     ProgressProc progressCallback)
 {
-    return EncoderWriteImage(bitmap, options, metadata, callbacks, errorInfo, progressCallback);
+    return EncoderWriteImage(imageInfo, options, metadata, chunkCallbacks, callbacks, errorInfo, progressCallback);
 }

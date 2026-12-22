@@ -35,9 +35,10 @@ JXLFILETYPEIO_API DecoderStatus __stdcall LoadImage(
     ErrorInfo* errorInfo);
 
 JXLFILETYPEIO_API EncoderStatus __stdcall SaveImage(
-    const BitmapData* bitmap,
+    const EncoderImageInfo* bitmap,
     const EncoderOptions* options,
     const EncoderImageMetadata* metadata,
+    EncoderInputChunkCallbacks* chunkCallbacks,
     IOCallbacks* callbacks,
     ErrorInfo* errorInfo,
     ProgressProc progressCallback);
