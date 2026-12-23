@@ -60,11 +60,8 @@ namespace JpegXLFileTypePlugin
                     // HDR so Paint.NET tone-maps it when importing as or exporting to SDR.
                     using IColorContext recommendedColorContext = imagingFactory.CreateColorContext(cicp.RecommendedColorSpace);
                     documentColorContext = imagingFactory.TryCreateLinearizedColorContext(recommendedColorContext);
-                    if (documentColorContext is null)
-                    {
-                        // If for some reason the color context can't be linearized (shouldn't be possible), fallback to scRGB.
-                        documentColorContext = imagingFactory.CreateColorContext(CicpColorSpaces.ScRgb);
-                    }
+                    // If for some reason the color context can't be linearized (shouldn't be possible), fallback to scRGB.
+                    documentColorContext ??= imagingFactory.CreateColorContext(CicpColorSpaces.ScRgb);
 
                     bitmapLayerSource = decoderLayerBitmap.CreateColorTransformer<ColorRgba128Float>(cicp, documentColorContext);
                     isHdrDocument = true;
