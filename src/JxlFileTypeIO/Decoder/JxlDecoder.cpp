@@ -399,26 +399,15 @@ namespace
             {
                 if (imageOutBuffer.size() == 0)
                 {
-                    size_t bytesPerPixel = 0;
+                    size_t requiredBufferSize = 0;
 
-                    switch (format.data_type)
+                    if (JxlDecoderImageOutBufferSize(context.GetDecoder(), &format, &requiredBufferSize) != JXL_DEC_SUCCESS)
                     {
-                    case JXL_TYPE_UINT8:
-                        bytesPerPixel = format.num_channels;
-                        break;
-                    case JXL_TYPE_UINT16:
-                    case JXL_TYPE_FLOAT16:
-                        bytesPerPixel = static_cast<size_t>(format.num_channels) * 2;
-                        break;
-                    case JXL_TYPE_FLOAT:
-                        bytesPerPixel = static_cast<size_t>(format.num_channels) * 4;
-                        break;
-                    default:
-                        SetErrorMessage(errorInfo, "Unsupported color channel bytes per pixel.");
+                        SetErrorMessage(errorInfo, "JxlDecoderImageOutBufferSize failed.");
                         return DecoderStatus::DecodeError;
                     }
 
-                    imageOutBuffer.resize(static_cast<size_t>(basicInfo.xsize) * basicInfo.ysize * bytesPerPixel);
+                    imageOutBuffer.resize(requiredBufferSize);
                 }
 
                 if (JxlDecoderSetImageOutBuffer(
@@ -435,24 +424,19 @@ namespace
                 {
                     if (cmykBlackChannelBuffer.size() == 0)
                     {
-                        size_t bytesPerPixel = 0;
+                        size_t requiredBufferSize = 0;
 
-                        switch (format.data_type)
+                        if (JxlDecoderExtraChannelBufferSize(
+                            context.GetDecoder(),
+                            &format,
+                            &requiredBufferSize,
+                            context.GetCmykBlackChannelIndex()) != JXL_DEC_SUCCESS)
                         {
-                        case JXL_TYPE_UINT8:
-                            bytesPerPixel = 1;
-                            break;
-                        case JXL_TYPE_UINT16:
-                            bytesPerPixel = 2;
-                            break;
-                        case JXL_TYPE_FLOAT16:
-                        case JXL_TYPE_FLOAT:
-                        default:
-                            SetErrorMessage(errorInfo, "Unsupported CMYK black channel bytes per pixel.");
+                            SetErrorMessage(errorInfo, "JxlDecoderExtraChannelBufferSize failed.");
                             return DecoderStatus::DecodeError;
                         }
 
-                        cmykBlackChannelBuffer.resize(static_cast<size_t>(basicInfo.xsize) * basicInfo.ysize * bytesPerPixel);
+                        cmykBlackChannelBuffer.resize(requiredBufferSize);
                     }
 
                     if (JxlDecoderSetExtraChannelBuffer(
