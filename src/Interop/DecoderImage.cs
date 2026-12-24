@@ -13,7 +13,6 @@
 using JpegXLFileTypePlugin.Exif;
 using PaintDotNet;
 using PaintDotNet.Imaging;
-using PaintDotNet.Rendering;
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -64,6 +63,10 @@ namespace JpegXLFileTypePlugin.Interop
         // are describable by ITU-T H.273). Null for gray / ICC-profile / untagged images, which use
         // TryGetColorContext instead.
         public CicpColorSpace? CicpColorSpace { get; private set; }
+
+        public PixelFormat NativePixelFormat { get; private set; }
+
+        public bool IsHdr { get; private set; }
 
         // The HDR intensity target (peak luminance in nits) from JxlBasicInfo.intensity_target, meaningful
         // only when CicpColorSpace is set. Zero if CicpColorSpace was not set.
@@ -201,6 +204,9 @@ namespace JpegXLFileTypePlugin.Interop
 
                 CicpColorSpace = cicp;
                 IntensityTargetNits = intensityTargetNits;
+                IsHdr = cicp.TransferCharacteristics
+                    is CicpTransferCharacteristics.SmpteSt2084PQ
+                    or CicpTransferCharacteristics.AribStdB67Hlg;
             }
             catch (Exception ex)
             {
@@ -249,6 +255,11 @@ namespace JpegXLFileTypePlugin.Interop
                                                  name,
                                                  nameLength,
                                                  pixels);
+                // Set the native WIC PixelFormat from the image.
+                // This avoids having to duplicate the code that maps the JPEG XL formats
+                // to the appropriate WIC PixelFormat.
+                // Every frame in a JPEG XL image uses the same size and PixelFormat.
+                NativePixelFormat = layerData.Color.PixelFormat;
             }
             catch (Exception ex)
             {

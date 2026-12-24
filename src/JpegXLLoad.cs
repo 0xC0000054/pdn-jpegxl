@@ -50,11 +50,8 @@ namespace JpegXLFileTypePlugin
                                                                                                                 IImagingFactory imagingFactory,
                                                                                                                 DecoderImage decoderImage)
         {
-            DecoderLayerData decoderLayerData = decoderImage.LayerData ?? throw new FormatException("The layer data was null.");
-            IBitmap decoderLayerBitmap = decoderLayerData.Color;
-
             IColorContext? documentColorContext;
-            PixelFormat documentPixelFormat = decoderLayerBitmap.PixelFormat;
+            PixelFormat documentPixelFormat = decoderImage.NativePixelFormat;
 
             bool requiresCicpColorTransform;
 
@@ -62,11 +59,8 @@ namespace JpegXLFileTypePlugin
             float? contentMaxLuminanceNits = null;
 
             CicpColorSpace? cicpColorSpace = decoderImage.CicpColorSpace;
-            bool isHdrTransfer = cicpColorSpace.HasValue && cicpColorSpace.Value.TransferCharacteristics
-                is CicpTransferCharacteristics.SmpteSt2084PQ
-                or CicpTransferCharacteristics.AribStdB67Hlg;
-
-            if (isHdrTransfer)
+ 
+            if (decoderImage.IsHdr)
             {
                 CicpColorSpace cicp = cicpColorSpace!.Value;
 
@@ -100,7 +94,7 @@ namespace JpegXLFileTypePlugin
             }
             else if (cicpColorSpace.HasValue &&
                 cicpColorSpace.Value.CanCreateColorContext &&
-                factory.SupportedPixelFormats.Contains(decoderLayerBitmap.PixelFormat))
+                factory.SupportedPixelFormats.Contains(documentPixelFormat))
             {
                 // SDR CICP + CanCreateColorContext: the pixels are already in this color space, so just tag them
                 // with a matching color profile synthesized from the CICP code points.
@@ -109,14 +103,14 @@ namespace JpegXLFileTypePlugin
             }
             else if (cicpColorSpace.HasValue &&
                 cicpColorSpace.Value.CanColorTransformFrom &&
-                factory.SupportedPixelFormats.Contains(decoderLayerBitmap.PixelFormat))
+                factory.SupportedPixelFormats.Contains(documentPixelFormat))
             {
                 // SDR CICP + CanColorTransformFrom: the pixels need to be transformed to a color space that is ICC compatible.
                 // This shouldn't happen in practice, but I'm including this for robustness.
                 documentColorContext = imagingFactory.CreateColorContext(cicpColorSpace.Value.RecommendedColorSpace);
                 requiresCicpColorTransform = true;
             }
-            else if (factory.SupportedPixelFormats.Contains(decoderLayerBitmap.PixelFormat))
+            else if (factory.SupportedPixelFormats.Contains(documentPixelFormat))
             {
                 // Gray (KnownColorProfile), an embedded ICC profile, or an untagged image: use whatever
                 // color context the decoder produced. This also covers CMYK (converted to RGB earlier).
@@ -184,7 +178,6 @@ namespace JpegXLFileTypePlugin
             IBitmap decoderLayerBitmap = decoderLayerData.Color;
 
             CicpColorSpace? cicpColorSpace = decoderImage.CicpColorSpace;
-
 
             IBitmapSource bitmapLayerSource;
 
