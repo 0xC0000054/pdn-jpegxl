@@ -15,7 +15,9 @@ using JpegXLFileTypePlugin.Interop;
 using PaintDotNet;
 using PaintDotNet.FileTypes;
 using PaintDotNet.Imaging;
+using PaintDotNet.Rendering;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -32,15 +34,23 @@ namespace JpegXLFileTypePlugin
             {
                 JpegXLNative.LoadImage(data, decoderImage);
 
-                DecoderLayerData decoderLayerData = decoderImage.LayerData ?? throw new FormatException("The layer data was null.");
+                IReadOnlyList<DecoderLayerData> layers = decoderImage.Layers;
+
+                if (layers.Count == 0)
+                {
+                    throw new FormatException("The image has no data.");
+                }
 
                 (IFileTypeDocument document, bool requiresCicpColorTransform) = CreateDocumentWithMetadata(factory,
                                                                                                            imagingFactory,
                                                                                                            decoderImage);
 
-                using IFileTypeBitmapLayer bitmapLayer = document.CreateBitmapLayer();
-                document.Layers.Add(bitmapLayer);
-                WriteLayerData(document, requiresCicpColorTransform, bitmapLayer, decoderImage, decoderLayerData);
+                foreach (var layer in layers)
+                {
+                    using IFileTypeBitmapLayer bitmapLayer = document.CreateBitmapLayer();
+                    document.Layers.Add(bitmapLayer);
+                    WriteLayerData(document, requiresCicpColorTransform, bitmapLayer, decoderImage, layer); 
+                }
 
                 return document;
             }
@@ -177,13 +187,11 @@ namespace JpegXLFileTypePlugin
         {
             IBitmap decoderLayerBitmap = decoderLayerData.Color;
 
-            CicpColorSpace? cicpColorSpace = decoderImage.CicpColorSpace;
-
             IBitmapSource bitmapLayerSource;
 
             if (requiresCicpColorTransform)
             {
-                CicpColorSpace cicp = cicpColorSpace!.Value;
+                CicpColorSpace cicp = decoderImage.CicpColorSpace!.Value;
 
                 // HDR or SDR CICP + CanColorTransformFrom: Convert the image to
                 // the document's PixelFormat with CICP + the document's IColorContext.
@@ -208,8 +216,18 @@ namespace JpegXLFileTypePlugin
                 bitmapLayer.Name = decoderLayerData.Name;
             }
 
+            bitmapLayer.BlendMode = decoderLayerData.BlendMode;
+
             using IFileTypeBitmapSink bitmapLayerSink = bitmapLayer.GetBitmap();
-            bitmapLayerSink.WriteSource(bitmapLayerSource);
+
+            if (decoderLayerData.DestinationOffset != Point2Int32.Zero)
+            {
+                bitmapLayerSink.WriteSource(decoderLayerData.DestinationOffset, bitmapLayerSource);
+            }
+            else
+            {
+                bitmapLayerSink.WriteSource(bitmapLayerSource);
+            }
 
             bitmapLayerSource.Dispose();
         }

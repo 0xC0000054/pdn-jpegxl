@@ -21,7 +21,8 @@ DecoderContext::DecoderContext(const uint8_t* imageDataBuffer, size_t imageDataB
       basicInfo{},
       pixelFormat{ 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 },
       decoderImageFormat(ImageColorSpace::Gray),
-      cmykBlackChannelIndex(std::numeric_limits<uint32_t>::max())
+      cmykBlackChannelIndex(std::numeric_limits<uint32_t>::max()),
+      layerCoalescing(true)
 {
     if (!dec)
     {
@@ -79,6 +80,16 @@ ImageChannelRepresentation DecoderContext::GetImageChannelRepresentation() const
 void DecoderContext::SetImageChannelRepresentation(ImageChannelRepresentation representation)
 {
     imageChannelRepresentation = representation;
+}
+
+bool DecoderContext::GetLayerCoalescing() const
+{
+    return layerCoalescing;
+}
+
+void DecoderContext::SetLayerCoalescing(bool value)
+{
+    layerCoalescing = value;
 }
 
 uint32_t DecoderContext::GetCmykBlackChannelIndex() const

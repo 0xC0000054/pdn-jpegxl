@@ -66,7 +66,15 @@ typedef SetCicpColorInfoResult(__stdcall* DecoderSetCicpColorInfo)(
     uint8_t matrixCoefficients,
     uint8_t videoFullRangeFlag,
     float intensityTargetNits);
-typedef bool(__stdcall* DecoderSetLayerData)(uint8_t* pixels, char* name, size_t nameLength);
+
+// Tranfers the layer data to the managed side.
+// The layer bounds correspond to the JxlLayerInfo crop rectangle.
+typedef bool(__stdcall* DecoderSetLayerData)(
+    const JpegXLRectInt32& layerBounds,
+    MappedPDNBlendMode blendMode,
+    uint8_t* pixels,
+    char* name,
+    size_t nameLength);
 
 struct DecoderCallbacks
 {

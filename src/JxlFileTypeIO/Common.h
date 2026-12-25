@@ -103,3 +103,19 @@ struct ErrorInfo
 
 void SetErrorMessage(ErrorInfo* errorInfo, const char* message);
 void SetErrorMessageFormat(ErrorInfo* errorInfo, const char* format, ...);
+
+enum class MappedPDNBlendMode : int32_t
+{
+    // JXL_BLEND_REPLACE or JXL_BLEND_BLEND
+    Normal = 0,
+    // JXL_BLEND_MULADD
+    Additive,
+};
+
+struct JpegXLRectInt32
+{
+    int32_t x;
+    int32_t y;
+    int32_t width;
+    int32_t height;
+};

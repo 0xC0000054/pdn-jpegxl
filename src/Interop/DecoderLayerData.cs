@@ -12,6 +12,7 @@
 
 using PaintDotNet;
 using PaintDotNet.Imaging;
+using PaintDotNet.Rendering;
 using System;
 using System.Text;
 
@@ -20,8 +21,9 @@ namespace JpegXLFileTypePlugin.Interop
     internal sealed unsafe class DecoderLayerData : Disposable
     {
         public DecoderLayerData(
-            int width,
-            int height,
+            Point2Int32 destinationOffset,
+            SizeInt32 layerSize,
+            MappedPDNBlendMode blendMode,
             JpegXLColorSpace colorSpace,
             JpegXLImageChannelRepresentation channelRepresentation,
             bool hasTransparency,
@@ -30,7 +32,20 @@ namespace JpegXLFileTypePlugin.Interop
             nuint nameLength,
             byte* pixels)
         {
-            Color = CopyToBitmap(width, height, colorSpace, channelRepresentation, hasTransparency, imagingFactory, pixels);
+            Color = CopyToBitmap(layerSize.Width,
+                                 layerSize.Height,
+                                 colorSpace,
+                                 channelRepresentation,
+                                 hasTransparency,
+                                 imagingFactory,
+                                 pixels);
+
+            BlendMode = blendMode switch
+            {
+                MappedPDNBlendMode.Additive => LayerBlendMode.Additive,
+                MappedPDNBlendMode.Normal => LayerBlendMode.Normal,
+                _ => throw new InvalidOperationException($"Unhandled {nameof(MappedPDNBlendMode)} value: {blendMode}."),
+            };
 
             if (nameLength > 0 && nameLength < int.MaxValue)
             {
@@ -40,11 +55,16 @@ namespace JpegXLFileTypePlugin.Interop
             {
                 Name = string.Empty;
             }
+            DestinationOffset = destinationOffset;
         }
 
         public IBitmap Color { get; }
 
         public string Name { get; private set; }
+
+        public LayerBlendMode BlendMode { get; }
+
+        public Point2Int32 DestinationOffset { get; }
 
         protected override void Dispose(bool disposing)
         {

@@ -28,8 +28,8 @@ See [License.txt](License.txt) for more information.
 
 ## Prerequisites
 
-* Visual Studio 2022
-* The `libjxl` package from [vcpkg](https://github.com/microsoft/vcpkg)
+* Visual Studio 2026
+* The `libjxl` and `frozen` packages from [vcpkg](https://github.com/microsoft/vcpkg)
 
 ## Building the plugin
 

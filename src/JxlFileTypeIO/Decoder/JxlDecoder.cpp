@@ -12,6 +12,7 @@
 
 #include "JxlDecoder.h"
 #include "DecoderContext.h"
+#include "frozen/unordered_map.h"
 #include "jxl/cms.h"
 #include <algorithm>
 #include <stdexcept>
@@ -19,6 +20,13 @@
 
 namespace
 {
+    static constexpr frozen::unordered_map<JxlBlendMode, MappedPDNBlendMode, 3> mappedBlendModes =
+    {
+        {JXL_BLEND_REPLACE, MappedPDNBlendMode::Normal },
+        {JXL_BLEND_BLEND, MappedPDNBlendMode::Normal },
+        {JXL_BLEND_MULADD, MappedPDNBlendMode::Additive },
+    };
+
     enum class SetProfileFromEncodingStatus
     {
         Ok,
@@ -212,14 +220,16 @@ namespace
 
     bool SetCmykImageDataUInt8(
         DecoderCallbacks* callbacks,
-        size_t width,
-        size_t height,
+        const JpegXLRectInt32& layerBounds,
+        MappedPDNBlendMode blendMode,
         bool hasTransparency,
         const std::vector<uint8_t>& cmya,
         const std::vector<uint8_t>& key,
         char* layerName,
         size_t layerNameLengthInBytes)
     {
+        const size_t width = static_cast<size_t>(layerBounds.width);
+        const size_t height = static_cast<size_t>(layerBounds.height);
         const size_t transparencyChannelCount = hasTransparency ? 1 : 0;
         const size_t cmyaChannelCount = 3 + transparencyChannelCount;
         const size_t totalChannelCount = 4 + transparencyChannelCount;
@@ -265,19 +275,26 @@ namespace
             }
         }
 
-        return callbacks->setLayerData(outputScan0, layerName, layerNameLengthInBytes);
+        return callbacks->setLayerData(
+            layerBounds,
+            blendMode,
+            outputScan0,
+            layerName,
+            layerNameLengthInBytes);
     }
 
     bool SetCmykImageDataUInt16(
         DecoderCallbacks* callbacks,
-        size_t width,
-        size_t height,
+        const JpegXLRectInt32& layerBounds,
+        MappedPDNBlendMode blendMode,
         bool hasTransparency,
         const std::vector<uint8_t>& cmya,
         const std::vector<uint8_t>& key,
         char* layerName,
         size_t layerNameLengthInBytes)
     {
+        const size_t width = static_cast<size_t>(layerBounds.width);
+        const size_t height = static_cast<size_t>(layerBounds.height);
         const size_t transparencyChannelCount = hasTransparency ? 1 : 0;
         const size_t cmyaChannelCount = 3 + transparencyChannelCount;
         const size_t totalChannelCount = 4 + transparencyChannelCount;
@@ -323,7 +340,12 @@ namespace
             }
         }
 
-        return callbacks->setLayerData(outputScan0, layerName, layerNameLengthInBytes);
+        return callbacks->setLayerData(
+            layerBounds,
+            blendMode,
+            outputScan0,
+            layerName,
+            layerNameLengthInBytes);
     }
 
     DecoderStatus ReadFrameData(
@@ -348,10 +370,18 @@ namespace
             return DecoderStatus::DecodeError;
         }
 
+        if (JxlDecoderSetCoalescing(context.GetDecoder(), TO_JXL_BOOL(context.GetLayerCoalescing())) != JXL_DEC_SUCCESS)
+        {
+            SetErrorMessage(errorInfo, "JxlDecoderSetCoalescing failed.");
+            return DecoderStatus::DecodeError;
+        }
+
         std::vector<uint8_t> imageOutBuffer;
 
         std::vector<char> layerNameBuffer;
         std::vector<uint8_t> cmykBlackChannelBuffer;
+        JpegXLRectInt32 layerBounds{};
+        MappedPDNBlendMode mappedLayerBlendMode = MappedPDNBlendMode::Normal;
 
         JxlDecoderStatus status = JXL_DEC_ERROR;
 
@@ -378,6 +408,24 @@ namespace
                     return DecoderStatus::DecodeError;
                 }
 
+                layerBounds.x = frameHeader.layer_info.crop_x0;
+                layerBounds.y = frameHeader.layer_info.crop_y0;
+                layerBounds.width = frameHeader.layer_info.xsize;
+                layerBounds.height = frameHeader.layer_info.ysize;
+
+                if (!context.GetLayerCoalescing())
+                {
+                    auto mappedBlendModeEntry = mappedBlendModes.find(frameHeader.layer_info.blend_info.blendmode);
+
+                    if (mappedBlendModeEntry == mappedBlendModes.end())
+                    {
+                        SetErrorMessage(errorInfo, "Unsupported layer blend mode.");
+                        return DecoderStatus::DecodeError;
+                    }
+
+                    mappedLayerBlendMode = mappedBlendModeEntry->second;
+                }
+
                 if (frameHeader.name_length > 0)
                 {
                     layerNameBuffer.resize(static_cast<size_t>(frameHeader.name_length) + 1);
@@ -397,18 +445,15 @@ namespace
             }
             else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER)
             {
-                if (imageOutBuffer.size() == 0)
+                size_t requiredBufferSize = 0;
+
+                if (JxlDecoderImageOutBufferSize(context.GetDecoder(), &format, &requiredBufferSize) != JXL_DEC_SUCCESS)
                 {
-                    size_t requiredBufferSize = 0;
-
-                    if (JxlDecoderImageOutBufferSize(context.GetDecoder(), &format, &requiredBufferSize) != JXL_DEC_SUCCESS)
-                    {
-                        SetErrorMessage(errorInfo, "JxlDecoderImageOutBufferSize failed.");
-                        return DecoderStatus::DecodeError;
-                    }
-
-                    imageOutBuffer.resize(requiredBufferSize);
+                    SetErrorMessage(errorInfo, "JxlDecoderImageOutBufferSize failed.");
+                    return DecoderStatus::DecodeError;
                 }
+
+                imageOutBuffer.resize(requiredBufferSize);
 
                 if (JxlDecoderSetImageOutBuffer(
                     context.GetDecoder(),
@@ -422,22 +467,17 @@ namespace
 
                 if (decoderImageFormat == ImageColorSpace::Cmyk)
                 {
-                    if (cmykBlackChannelBuffer.size() == 0)
+                    if (JxlDecoderExtraChannelBufferSize(
+                        context.GetDecoder(),
+                        &format,
+                        &requiredBufferSize,
+                        context.GetCmykBlackChannelIndex()) != JXL_DEC_SUCCESS)
                     {
-                        size_t requiredBufferSize = 0;
-
-                        if (JxlDecoderExtraChannelBufferSize(
-                            context.GetDecoder(),
-                            &format,
-                            &requiredBufferSize,
-                            context.GetCmykBlackChannelIndex()) != JXL_DEC_SUCCESS)
-                        {
-                            SetErrorMessage(errorInfo, "JxlDecoderExtraChannelBufferSize failed.");
-                            return DecoderStatus::DecodeError;
-                        }
-
-                        cmykBlackChannelBuffer.resize(requiredBufferSize);
+                        SetErrorMessage(errorInfo, "JxlDecoderExtraChannelBufferSize failed.");
+                        return DecoderStatus::DecodeError;
                     }
+
+                    cmykBlackChannelBuffer.resize(requiredBufferSize);
 
                     if (JxlDecoderSetExtraChannelBuffer(
                         context.GetDecoder(),
@@ -468,8 +508,8 @@ namespace
                     {
                         if (!SetCmykImageDataUInt8(
                             callbacks,
-                            basicInfo.xsize,
-                            basicInfo.ysize,
+                            layerBounds,
+                            mappedLayerBlendMode,
                             basicInfo.alpha_bits != 0,
                             imageOutBuffer,
                             cmykBlackChannelBuffer,
@@ -483,8 +523,8 @@ namespace
                     {
                         if (!SetCmykImageDataUInt16(
                             callbacks,
-                            basicInfo.xsize,
-                            basicInfo.ysize,
+                            layerBounds,
+                            mappedLayerBlendMode,
                             basicInfo.alpha_bits != 0,
                             imageOutBuffer,
                             cmykBlackChannelBuffer,
@@ -503,6 +543,8 @@ namespace
                 else
                 {
                     if (!callbacks->setLayerData(
+                        layerBounds,
+                        mappedLayerBlendMode,
                         imageOutBuffer.data(),
                         layerNamePtr,
                         layerNameLengthInBytes))
@@ -510,10 +552,6 @@ namespace
                         return DecoderStatus::CreateLayerError;
                     }
                 }
-
-                // Break out of the loop after the first image has been read.
-                // TODO: Implement support for loading layers, multi-frame images, and animations.
-                status = JXL_DEC_SUCCESS;
             }
             else if (status == JXL_DEC_NEED_MORE_INPUT)
             {
@@ -531,7 +569,7 @@ namespace
         ErrorInfo* errorInfo,
         bool mayHaveMetadata)
     {
-        int eventsWanted = JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING;
+        int eventsWanted = JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FRAME;
 
         if (mayHaveMetadata)
         {
@@ -555,6 +593,14 @@ namespace
             }
         }
 
+        if (JxlDecoderSetCoalescing(
+            context.GetDecoder(),
+            JXL_FALSE) != JXL_DEC_SUCCESS)
+        {
+            SetErrorMessage(errorInfo, "JxlDecoderSetCoalescing failed.");
+            return DecoderStatus::DecodeError;
+        }
+
         std::vector<uint8_t> boxMetadataBuffer;
         size_t boxMetadataBufferOffset = 0;
         constexpr size_t boxMetadataChunkSize = 65536;
@@ -564,6 +610,7 @@ namespace
 
         ImageColorSpace colorSpace = ImageColorSpace::Gray;
         JxlDecoderStatus status = JXL_DEC_ERROR;
+        context.SetLayerCoalescing(false);
 
         do
         {
@@ -792,6 +839,25 @@ namespace
                                 return DecoderStatus::CreateMetadataError;
                             }
                         }
+                    }
+                }
+            }
+            else if (status == JXL_DEC_FRAME)
+            {
+                if (!context.GetLayerCoalescing())
+                {
+                    JxlFrameHeader frameHeader{};
+
+                    if (JxlDecoderGetFrameHeader(context.GetDecoder(), &frameHeader) != JXL_DEC_SUCCESS)
+                    {
+                        SetErrorMessage(errorInfo, "JxlDecoderGetFrameHeader failed.");
+                        return DecoderStatus::DecodeError;
+                    }
+
+                    if (!mappedBlendModes.contains(frameHeader.layer_info.blend_info.blendmode))
+                    {
+                        // Force coalescing for unsupported blend modes.
+                        context.SetLayerCoalescing(true);
                     }
                 }
             }

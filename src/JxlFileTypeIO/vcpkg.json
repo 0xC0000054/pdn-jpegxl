@@ -4,6 +4,7 @@
   "description": "A Paint.NET filetype plugin that loads and saves JPEG XL images.",
   "homepage": "https://github.com/0xC0000054/pdn-jpegxl",
   "dependencies": [
+    "frozen",
     "libjxl"
   ],
   "builtin-baseline": "fe8e78fac7df2793f9848ed0d27aa59d9c035998"

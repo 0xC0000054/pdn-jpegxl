@@ -13,7 +13,9 @@
 using JpegXLFileTypePlugin.Exif;
 using PaintDotNet;
 using PaintDotNet.Imaging;
+using PaintDotNet.Rendering;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.ExceptionServices;
@@ -25,7 +27,8 @@ namespace JpegXLFileTypePlugin.Interop
     {
         private bool hasTransparency;
         private IImagingFactory? imagingFactory;
-        private DecoderLayerData? layerData;
+        private readonly List<DecoderLayerData> layers;
+        private bool firstLayer;
         private IColorContext? colorContext;
         private ExifValueCollection? exif;
         private XmpPacket? xmp;
@@ -41,6 +44,8 @@ namespace JpegXLFileTypePlugin.Interop
         public DecoderImage(IImagingFactory imagingFactory)
         {
             hasTransparency = false;
+            layers = [];
+            firstLayer = true;
             this.imagingFactory = imagingFactory.CreateRef();
             setBasicInfoDelegate = SetBasicInfo;
             setIccProfileDelegate = SetIccProfile;
@@ -72,7 +77,7 @@ namespace JpegXLFileTypePlugin.Interop
         // only when CicpColorSpace is set. Zero if CicpColorSpace was not set.
         public float IntensityTargetNits { get; private set; }
 
-        public DecoderLayerData? LayerData => layerData;
+        public IReadOnlyList<DecoderLayerData> Layers => layers;
 
         public IColorContext? TryGetColorContext() => colorContext?.CreateRef();
 
@@ -242,12 +247,34 @@ namespace JpegXLFileTypePlugin.Interop
             return true;
         }
 
-        private bool SetLayerData(byte* pixels, byte* name, nuint nameLength)
+        private bool SetLayerData(in JpegXLRectInt32 bounds,
+                                  MappedPDNBlendMode blendMode,
+                                  byte* pixels,
+                                  byte* name,
+                                  nuint nameLength)
         {
             try
             {
-                layerData = new DecoderLayerData(Width,
-                                                 Height,
+                // For layers that are smaller than the main image we
+                // try to place them at the requested offset.
+
+                Point2Int32 destinationOffset = Point2Int32.Zero;
+
+                if (bounds.X > 0 && (bounds.X + bounds.Width) < Width)
+                {
+                    destinationOffset.X = bounds.X;
+                }
+
+                if (bounds.Y > 0 && (bounds.Y + bounds.Height) < Height)
+                {
+                    destinationOffset.Y = bounds.Y;
+                }
+
+                SizeInt32 layerSize = new(bounds.Width, bounds.Height);
+
+                DecoderLayerData layerData = new(destinationOffset,
+                                                 layerSize,
+                                                 blendMode,
                                                  ColorSpace,
                                                  ChannelRepresentation,
                                                  hasTransparency,
@@ -255,11 +282,27 @@ namespace JpegXLFileTypePlugin.Interop
                                                  name,
                                                  nameLength,
                                                  pixels);
-                // Set the native WIC PixelFormat from the image.
-                // This avoids having to duplicate the code that maps the JPEG XL formats
-                // to the appropriate WIC PixelFormat.
-                // Every frame in a JPEG XL image uses the same size and PixelFormat.
-                NativePixelFormat = layerData.Color.PixelFormat;
+
+                if (firstLayer)
+                {
+                    firstLayer = false;
+
+                    // Set the native WIC PixelFormat from the image.
+                    // This avoids having to duplicate the code that maps the JPEG XL formats
+                    // to the appropriate WIC PixelFormat.
+                    // Every frame in a JPEG XL image uses the same PixelFormat.
+                    NativePixelFormat = layerData.Color.PixelFormat;
+                }
+
+                try
+                {
+                    layers.Add(layerData);
+                }
+                catch (Exception)
+                {
+                    layerData.Dispose();
+                    throw;
+                }
             }
             catch (Exception ex)
             {
@@ -295,7 +338,11 @@ namespace JpegXLFileTypePlugin.Interop
         {
             if (disposing)
             {
-                DisposableUtil.Free(ref layerData);
+                for (int i = 0; i < layers.Count; i++)
+                {
+                    layers[i].Dispose();
+                }
+
                 DisposableUtil.Free(ref colorContext);
                 DisposableUtil.Free(ref imagingFactory);
             }

@@ -35,6 +35,10 @@ public:
     ImageChannelRepresentation GetImageChannelRepresentation() const;
     void SetImageChannelRepresentation(ImageChannelRepresentation representation);
 
+    // When true, libjxl will flatten/merge layers when reading a frame.
+    bool GetLayerCoalescing() const;
+    void SetLayerCoalescing(bool value);
+
     uint32_t GetCmykBlackChannelIndex() const;
     void SetCmykBlackChannelIndex(uint32_t index);
 
@@ -54,4 +58,5 @@ private:
     uint32_t cmykBlackChannelIndex;
     JxlBasicInfo basicInfo;
     JxlPixelFormat pixelFormat;
+    bool layerCoalescing;
 };

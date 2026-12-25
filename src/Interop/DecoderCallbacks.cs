@@ -39,7 +39,11 @@ namespace JpegXLFileTypePlugin.Interop
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     [return: MarshalAs(UnmanagedType.U1)]
-    internal unsafe delegate bool SetLayerDataDelegate(byte* pixels, byte* name, nuint nameLength);
+    internal unsafe delegate bool SetLayerDataDelegate(in JpegXLRectInt32 bounds,
+                                                       MappedPDNBlendMode blendMode,
+                                                       byte* pixels,
+                                                       byte* name,
+                                                       nuint nameLength);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct DecoderCallbacks
