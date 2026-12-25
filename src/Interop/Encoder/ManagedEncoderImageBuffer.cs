@@ -14,7 +14,7 @@ using PaintDotNet.Rendering;
 using System.Buffers;
 using System.Runtime.InteropServices;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     internal sealed class ManagedEncoderImageBuffer : EncoderImageBuffer
     {

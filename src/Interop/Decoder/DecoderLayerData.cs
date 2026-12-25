@@ -16,7 +16,7 @@ using PaintDotNet.Rendering;
 using System;
 using System.Text;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Decoder
 {
     internal sealed unsafe class DecoderLayerData : Disposable
     {

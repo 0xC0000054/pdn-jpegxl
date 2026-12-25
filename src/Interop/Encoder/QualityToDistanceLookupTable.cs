@@ -12,7 +12,7 @@
 
 using System;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     internal static class QualityToDistanceLookupTable
     {

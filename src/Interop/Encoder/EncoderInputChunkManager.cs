@@ -18,7 +18,7 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     internal sealed unsafe class EncoderInputChunkManager : IDisposable
     {

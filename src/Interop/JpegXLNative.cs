@@ -10,6 +10,8 @@
 //
 ////////////////////////////////////////////////////////////////////////
 
+using JpegXLFileTypePlugin.Interop.Decoder;
+using JpegXLFileTypePlugin.Interop.Encoder;
 using PaintDotNet;
 using PaintDotNet.Imaging;
 using System;

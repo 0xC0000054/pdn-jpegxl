@@ -14,7 +14,7 @@ using PaintDotNet.Imaging;
 using System;
 using System.Runtime.InteropServices.Marshalling;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     [NativeMarshalling(typeof(Marshaller))]
     internal sealed partial class EncoderImageMetadata

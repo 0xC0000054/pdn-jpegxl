@@ -13,7 +13,7 @@
 using PaintDotNet.Rendering;
 using System.Runtime.InteropServices;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     internal unsafe class UnmanagedEncoderImageBuffer : EncoderImageBuffer
     {

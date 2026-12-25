@@ -14,7 +14,7 @@ using PaintDotNet.Rendering;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     [NativeMarshalling(typeof(Marshaller))]
     [StructLayout(LayoutKind.Sequential)]

@@ -10,7 +10,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     internal enum EncoderStatus : int
     {

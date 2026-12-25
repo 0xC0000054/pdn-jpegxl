@@ -12,6 +12,7 @@
 
 using JpegXLFileTypePlugin.Exif;
 using JpegXLFileTypePlugin.Interop;
+using JpegXLFileTypePlugin.Interop.Decoder;
 using PaintDotNet;
 using PaintDotNet.FileTypes;
 using PaintDotNet.Imaging;

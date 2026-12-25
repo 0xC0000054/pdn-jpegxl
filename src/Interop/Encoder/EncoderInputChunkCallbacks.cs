@@ -12,7 +12,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     internal unsafe delegate void* GetColorChannelDataAtDelegate(nuint cropX,

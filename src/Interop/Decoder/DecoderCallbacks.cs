@@ -12,7 +12,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Decoder
 {
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     internal delegate void SetBasicInfoDelegate(int canvasWidth,

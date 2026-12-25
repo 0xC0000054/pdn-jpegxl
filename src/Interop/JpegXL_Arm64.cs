@@ -10,6 +10,8 @@
 //
 ////////////////////////////////////////////////////////////////////////
 
+using JpegXLFileTypePlugin.Interop.Decoder;
+using JpegXLFileTypePlugin.Interop.Encoder;
 using System.Runtime.InteropServices;
 
 namespace JpegXLFileTypePlugin.Interop

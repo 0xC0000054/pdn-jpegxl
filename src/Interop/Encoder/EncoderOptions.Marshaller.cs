@@ -12,7 +12,7 @@
 
 using System.Runtime.InteropServices.Marshalling;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     internal sealed partial class EncoderOptions
     {

@@ -21,7 +21,7 @@ using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
-namespace JpegXLFileTypePlugin.Interop
+namespace JpegXLFileTypePlugin.Interop.Decoder
 {
     internal sealed unsafe class DecoderImage : Disposable
     {
