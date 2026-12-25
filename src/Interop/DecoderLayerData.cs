@@ -49,7 +49,15 @@ namespace JpegXLFileTypePlugin.Interop
 
             if (nameLength > 0 && nameLength < int.MaxValue)
             {
-                Name = Encoding.UTF8.GetString(name, (int)nameLength);
+                ReadOnlySpan<byte> nameBytes = new(name, (int)nameLength);
+
+                // Some files include the NUL-terminator in the length.
+                if (nameBytes.EndsWith((byte)0))
+                {
+                    nameBytes = nameBytes[..^1];
+                }
+
+                Name = Encoding.UTF8.GetString(nameBytes);
             }
             else
             {
