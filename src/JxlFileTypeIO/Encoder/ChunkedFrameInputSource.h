@@ -21,6 +21,8 @@ public:
 
     JxlChunkedFrameInputSource ToJxlChunkedFrameInputSource();
 
+    void SetLayerIndex(int32_t index);
+
 private:
     static void GetColorChannelsPixelFormatStatic(void* opaque, JxlPixelFormat* pixelFormat);
     static void GetExtraChannelsPixelFormatStatic(void* opaque, size_t extraChannelIndex, JxlPixelFormat* pixelFormat);
@@ -60,4 +62,5 @@ private:
 
     EncoderInputChunkCallbacks* callbacks;
     JxlPixelFormat pixelFormat;
+    int32_t layerIndex;
 };

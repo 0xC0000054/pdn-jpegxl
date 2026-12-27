@@ -118,4 +118,30 @@ struct JpegXLRectInt32
     int32_t y;
     int32_t width;
     int32_t height;
+
+    JpegXLRectInt32() = default;
+    JpegXLRectInt32(const JpegXLRectInt32&) = default;
+    JpegXLRectInt32(JpegXLRectInt32&&) = default;
+
+    JpegXLRectInt32(
+        int32_t x,
+        int32_t y,
+        int32_t width,
+        int32_t height)
+        : x(x), y(y), width(width), height(height)
+    {
+    }
+
+    bool operator==(const JpegXLRectInt32& other) const
+    {
+        return x == other.x
+            && y == other.y
+            && width == other.width
+            && height == other.height;
+    }
+
+    bool operator!=(const JpegXLRectInt32& other) const
+    {
+        return !operator==(other);
+    }
 };

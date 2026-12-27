@@ -13,7 +13,7 @@
 #include "ChunkedFrameInputSource.h"
 
 ChunkedFrameInputSource::ChunkedFrameInputSource(EncoderInputChunkCallbacks* callbacks, JxlPixelFormat pixelFormat)
-    : callbacks(callbacks), pixelFormat(pixelFormat)
+    : callbacks(callbacks), pixelFormat(pixelFormat), layerIndex(0)
 {
 }
 
@@ -29,6 +29,11 @@ JxlChunkedFrameInputSource ChunkedFrameInputSource::ToJxlChunkedFrameInputSource
     inputSource.release_buffer = ReleaseBufferStatic;
 
     return inputSource;
+}
+
+void ChunkedFrameInputSource::SetLayerIndex(int32_t index)
+{
+    layerIndex = index;
 }
 
 void ChunkedFrameInputSource::GetColorChannelsPixelFormatStatic(void* opaque, JxlPixelFormat* pixelFormat)
@@ -68,12 +73,12 @@ void ChunkedFrameInputSource::GetExtraChannelsPixelFormat(size_t extraChannelInd
 
 const void* ChunkedFrameInputSource::GetColorChannelDataAt(size_t xpos, size_t ypos, size_t xsize, size_t ysize, size_t* rowOffset)
 {
-    return callbacks->GetColorChannelDataAt(xpos, ypos, xsize, ysize, rowOffset);
+    return callbacks->GetColorChannelDataAt(layerIndex, xpos, ypos, xsize, ysize, rowOffset);
 }
 
 const void* ChunkedFrameInputSource::GetExtraChannelDataAt(size_t extraChannelIndex, size_t xpos, size_t ypos, size_t xsize, size_t ysize, size_t* rowOffset)
 {
-    return callbacks->GetExtraChannelDataAt(extraChannelIndex, xpos, ypos, xsize, ysize, rowOffset);
+    return callbacks->GetExtraChannelDataAt(layerIndex, extraChannelIndex, xpos, ypos, xsize, ysize, rowOffset);
 }
 
 void ChunkedFrameInputSource::ReleaseBuffer(const void* buffer)

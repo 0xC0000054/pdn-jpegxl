@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////
 
 using PaintDotNet;
+using PaintDotNet.FileTypes;
 using PaintDotNet.Imaging;
 using PaintDotNet.Rendering;
 using System;
@@ -23,7 +24,7 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
     internal sealed unsafe class EncoderInputChunkManager : IDisposable
     {
         private readonly Dictionary<nint, EncoderImageBuffer> buffers;
-        private readonly RegionPtr<ColorBgra32> compositeRegion;
+        private readonly IReadOnlyFileTypeDocument<ColorBgra32> document;
         private readonly EncoderImageInfo imageInfo;
         private readonly int bytesPerPixel;
 
@@ -31,10 +32,10 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
         private readonly GetExtraChannelDataAtDelegate getExtraChannelDataAtDelegate;
         private readonly ReleaseBufferDelegate releaseBufferDelegate;
 
-        public EncoderInputChunkManager(RegionPtr<ColorBgra32> compositeRegion, EncoderImageInfo imageInfo)
+        public EncoderInputChunkManager(IReadOnlyFileTypeDocument<ColorBgra32> compositeRegion, EncoderImageInfo imageInfo)
         {
             buffers = [];
-            this.compositeRegion = compositeRegion;
+            this.document = compositeRegion;
             this.imageInfo = imageInfo;
 
             bytesPerPixel = (this.imageInfo.colorSpace, this.imageInfo.hasTransparency) switch
@@ -71,10 +72,16 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
             };
         }
 
-        private void* GetColorChannelDataAt(nuint cropX, nuint cropY, nuint cropWidth, nuint cropHeight, nuint* rowOffset)
+        private void* GetColorChannelDataAt(int layerIndex,
+                                            nuint cropX,
+                                            nuint cropY,
+                                            nuint cropWidth,
+                                            nuint cropHeight,
+                                            nuint* rowOffset)
         {
             return GetChannelDataAt(EncoderImageBuffer.ChannelType.Color,
                                     null,
+                                    layerIndex,
                                     cropX,
                                     cropY,
                                     cropWidth,
@@ -82,10 +89,17 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
                                     rowOffset);
         }
 
-        private void* GetExtraChannelDataAt(nuint extraChannelIndex, nuint cropX, nuint cropY, nuint cropWidth, nuint cropHeight, nuint* rowOffset)
+        private void* GetExtraChannelDataAt(int layerIndex,
+                                            nuint extraChannelIndex,
+                                            nuint cropX,
+                                            nuint cropY,
+                                            nuint cropWidth,
+                                            nuint cropHeight,
+                                            nuint* rowOffset)
         {
             return GetChannelDataAt(EncoderImageBuffer.ChannelType.Extra,
                                     extraChannelIndex,
+                                    layerIndex,
                                     cropX,
                                     cropY,
                                     cropWidth,
@@ -106,6 +120,7 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
 
         private void* GetChannelDataAt(EncoderImageBuffer.ChannelType channelType,
                                        nuint? extraChannelIndex,
+                                       int layerIndex,
                                        nuint cropX,
                                        nuint cropY,
                                        nuint cropWidth,
@@ -116,8 +131,6 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
             try
             {
                 RectInt32 roi = new(checked((int)cropX), checked((int)cropY), checked((int)cropWidth), checked((int)cropHeight));
-
-                RegionPtr<ColorBgra32> croppedSource = compositeRegion.Slice(roi);
 
                 EncoderImageBuffer encoderImageBuffer = CreateBuffer(channelType, extraChannelIndex, roi);
                 void* bufferPtr = encoderImageBuffer.GetBufferPointer();
@@ -132,22 +145,43 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
                     throw;
                 }
 
-                switch (imageInfo.colorSpace, imageInfo.hasTransparency)
+                if (layerIndex == EncoderLayerInfo.BlankImageLayerIndex)
                 {
-                    case (JpegXLColorSpace.Gray, false):
-                        WriteSourceDataGray(croppedSource, encoderImageBuffer);
-                        break;
-                    case (JpegXLColorSpace.Gray, true):
-                        WriteSourceDataGrayAlpha(croppedSource, encoderImageBuffer);
-                        break;
-                    case (JpegXLColorSpace.Rgb, false):
-                        WriteSourceDataRgb(croppedSource, encoderImageBuffer);
-                        break;
-                    case (JpegXLColorSpace.Rgb, true):
-                        WriteSourceDataRgba(croppedSource, encoderImageBuffer);
-                        break;
-                    default:
-                        throw new InvalidOperationException($"Unsupported pixel format: ({imageInfo.colorSpace}, {imageInfo.hasTransparency}).");
+                    // A special case where all layers in the input document
+                    // are invisible or fully transparent.
+                    // This is handled as an imaginary single layer of a grayscale + alpha
+                    // or RGB + alpha image that is fully transparent.
+                    NativeMemory.Clear(bufferPtr, encoderImageBuffer.BufferSize);
+                }
+                else
+                {
+                    IReadOnlyFileTypeLayer<ColorBgra32> layer = document.Layers[layerIndex];
+
+                    using (IFileTypeBitmapSource<ColorBgra32> bitmap = layer.GetBitmap())
+                    {
+                        using (IFileTypeBitmapLock<ColorBgra32> bitmapLock = bitmap.Lock())
+                        {
+                            RegionPtr<ColorBgra32> croppedSource = bitmapLock.AsRegionPtr().Slice(roi);
+
+                            switch (imageInfo.colorSpace, imageInfo.hasTransparency)
+                            {
+                                case (JpegXLColorSpace.Gray, false):
+                                    WriteSourceDataGray(croppedSource, encoderImageBuffer);
+                                    break;
+                                case (JpegXLColorSpace.Gray, true):
+                                    WriteSourceDataGrayAlpha(croppedSource, encoderImageBuffer);
+                                    break;
+                                case (JpegXLColorSpace.Rgb, false):
+                                    WriteSourceDataRgb(croppedSource, encoderImageBuffer);
+                                    break;
+                                case (JpegXLColorSpace.Rgb, true):
+                                    WriteSourceDataRgba(croppedSource, encoderImageBuffer);
+                                    break;
+                                default:
+                                    throw new InvalidOperationException($"Unsupported pixel format: ({imageInfo.colorSpace}, {imageInfo.hasTransparency}).");
+                            }
+                        }
+                    }                    
                 }
 
                 *rowOffset = (uint)encoderImageBuffer.Stride;

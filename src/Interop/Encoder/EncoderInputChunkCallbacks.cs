@@ -10,18 +10,21 @@
 //
 ////////////////////////////////////////////////////////////////////////
 
+using System;
 using System.Runtime.InteropServices;
 
 namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    internal unsafe delegate void* GetColorChannelDataAtDelegate(nuint cropX,
+    internal unsafe delegate void* GetColorChannelDataAtDelegate(int layerIndex,
+                                                                 nuint cropX,
                                                                  nuint cropY,
                                                                  nuint cropWidth,
                                                                  nuint cropHeight,
                                                                  nuint* rowOffset);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    internal unsafe delegate void* GetExtraChannelDataAtDelegate(nuint extraChannelIndex,
+    internal unsafe delegate void* GetExtraChannelDataAtDelegate(int layerIndex,
+                                                                 nuint extraChannelIndex,
                                                                  nuint cropX,
                                                                  nuint cropY,
                                                                  nuint cropWidth,

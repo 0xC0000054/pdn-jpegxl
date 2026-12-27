@@ -13,6 +13,7 @@
 using JpegXLFileTypePlugin.Interop.Decoder;
 using JpegXLFileTypePlugin.Interop.Encoder;
 using PaintDotNet;
+using PaintDotNet.FileTypes;
 using PaintDotNet.Imaging;
 using System;
 using System.IO;
@@ -84,14 +85,14 @@ namespace JpegXLFileTypePlugin.Interop
             }
         }
 
-        internal static void SaveImage(RegionPtr<ColorBgra32> sourceRegion,
+        internal static void SaveImage(IReadOnlyFileTypeDocument<ColorBgra32> document,
                                        EncoderImageInfo imageInfo,
                                        EncoderOptions options,
                                        EncoderImageMetadata metadata,
                                        ProgressCallback? progressCallback,
                                        Stream output)
         {
-            using EncoderInputChunkManager encoderInputChunkManager = new(sourceRegion, imageInfo);
+            using EncoderInputChunkManager encoderInputChunkManager = new(document, imageInfo);
             StreamIOCallbacks streamIO = new(output);
 
             EncoderInputChunkCallbacks inputChunkCallbacks = encoderInputChunkManager.GetEncoderInputChunkCallbacks();

@@ -34,7 +34,7 @@ namespace JpegXLFileTypePlugin
             {
                 LoadExtensions = FileExtensions,
                 SaveExtensions = FileExtensions,
-                SupportsSavingLayers = false,
+                SupportsSavingLayers = true,
                 IsSavingConfigurable = true,
                 SupportsCancellationExceptions = true
             })

@@ -289,26 +289,6 @@ EncoderStatus EncoderWriteImage(
             return EncoderStatus::UserCanceled;
         }
 
-        JxlEncoderFrameSettings* frameSettings = JxlEncoderFrameSettingsCreate(enc.get(), nullptr);
-
-        if (JxlEncoderSetFrameDistance(frameSettings, options->distance) != JXL_ENC_SUCCESS)
-        {
-            SetErrorMessage(errorInfo, "JxlEncoderOptionsSetDistance failed.");
-            return EncoderStatus::EncodeError;
-        }
-
-        if (JxlEncoderSetFrameLossless(frameSettings, options->lossless) != JXL_ENC_SUCCESS)
-        {
-            SetErrorMessage(errorInfo, "JxlEncoderOptionsSetLossless failed.");
-            return EncoderStatus::EncodeError;
-        }
-
-        if (JxlEncoderFrameSettingsSetOption(frameSettings, JXL_ENC_FRAME_SETTING_EFFORT, options->effort) != JXL_ENC_SUCCESS)
-        {
-            SetErrorMessage(errorInfo, "JxlEncoderOptionsSetEffort failed.");
-            return EncoderStatus::EncodeError;
-        }
-
         // The libjxl process output loop reserves the 40% to 90% range of the progress percentage.
         // If the process output loop takes more than 10 iterations the progress bar will stop at 90% but the
         // progress callback will still be called to allow for cancellation.
@@ -318,30 +298,130 @@ EncoderStatus EncoderWriteImage(
             90,
             5);
 
-        EncoderStatus status = EncoderStatus::Ok;
+        JxlEncoderFrameSettings* frameSettings = JxlEncoderFrameSettingsCreate(enc.get(), nullptr);
 
-        if (JxlEncoderAddChunkedFrame(
-            frameSettings,
-            true,
-            chunkedFrameInputSource.ToJxlChunkedFrameInputSource()) != JXL_ENC_SUCCESS)
+        if (!frameSettings)
         {
-            status = outputProcessor.GetWriteStatus();
-
-            if (status == EncoderStatus::Ok)
-            {
-                SetErrorMessage(errorInfo, "JxlEncoderAddChunkedFrame failed.");
-                status = EncoderStatus::EncodeError;
-            }
+            return EncoderStatus::OutOfMemory;
         }
 
-        if (status != EncoderStatus::Ok)
+        const uint32_t layerCount = imageInfo->layerCount;
+        const EncoderLayerInfo* layers = imageInfo->layerInfo;
+        const bool haveMultipleLayers = layerCount > 1;
+        const uint32_t lastLayerIndex = layerCount - 1;
+        const JpegXLRectInt32 imageBounds(0, 0, imageInfo->width, imageInfo->height);
+
+        for (uint32_t i = 0; i < layerCount; i++)
         {
-            return status;
+            const EncoderLayerInfo& layer = layers[i];
+
+            chunkedFrameInputSource.SetLayerIndex(layer.documentLayerIndex);
+
+            const bool firstLayer = i == 0;
+
+            if (haveMultipleLayers)
+            {
+                JxlFrameHeader frameHeader;
+                JxlEncoderInitFrameHeader(&frameHeader);
+
+                // In addition to its use for animations the duration field
+                // has a few sentential values for other modes:
+                // 0 - the frame is a layer.
+                // 0xffffffff - the frame is a page in a multi-page image.
+                //
+                // We currently only support the multi-layer configuration.                
+                frameHeader.duration = 0;
+
+                // Layer cropping
+                if (layer.bounds != imageBounds)
+                {
+                    frameHeader.layer_info.have_crop = JXL_TRUE;
+                    frameHeader.layer_info.crop_x0 = layer.bounds.x;
+                    frameHeader.layer_info.crop_y0 = layer.bounds.y;
+                    frameHeader.layer_info.xsize = layer.bounds.width;
+                    frameHeader.layer_info.ysize = layer.bounds.height;
+                }
+
+                if (!firstLayer && imageInfo->hasTransparency)
+                {
+                    // The blend mode options are only relevant for images with transparency.
+                    // An image without transparency would have each layer replace the content
+                    // of the ones below it.
+                    switch (layer.blendMode)
+                    {
+                    case MappedPDNBlendMode::Additive:
+                        // Experimental: It is not yet known how well this JXL blend mode
+                        // would map to what PDN provides.
+                        frameHeader.layer_info.blend_info.blendmode = JXL_BLEND_MULADD;
+                        break;
+                    case MappedPDNBlendMode::Normal:
+                        frameHeader.layer_info.blend_info.blendmode = JXL_BLEND_BLEND;
+                        break;
+                    default:
+                        SetErrorMessage(errorInfo, "Unsupported MappedPDNBlendMode value.");
+                        return EncoderStatus::EncodeError;
+                    }
+
+                    // We only have one extra channel, which is index 0.
+                    frameHeader.layer_info.blend_info.alpha = 0;
+                }
+
+                if (JxlEncoderSetFrameHeader(frameSettings, &frameHeader) != JXL_ENC_SUCCESS)
+                {
+                    SetErrorMessage(errorInfo, "JxlEncoderSetFrameHeader failed.");
+                    return EncoderStatus::EncodeError;
+                }
+
+                const char* layerNameUTF8 = layer.nameUTF8;
+
+                if (layerNameUTF8)
+                {
+                    if (JxlEncoderSetFrameName(frameSettings, layerNameUTF8) != JXL_ENC_SUCCESS)
+                    {
+                        SetErrorMessage(errorInfo, "JxlEncoderSetFrameName failed.");
+                        return EncoderStatus::EncodeError;
+                    }
+                }
+            }
+
+            if (JxlEncoderSetFrameDistance(frameSettings, options->distance) != JXL_ENC_SUCCESS)
+            {
+                SetErrorMessage(errorInfo, "JxlEncoderOptionsSetDistance failed.");
+                return EncoderStatus::EncodeError;
+            }
+
+            if (JxlEncoderSetFrameLossless(frameSettings, options->lossless) != JXL_ENC_SUCCESS)
+            {
+                SetErrorMessage(errorInfo, "JxlEncoderOptionsSetLossless failed.");
+                return EncoderStatus::EncodeError;
+            }
+
+            if (JxlEncoderFrameSettingsSetOption(frameSettings, JXL_ENC_FRAME_SETTING_EFFORT, options->effort) != JXL_ENC_SUCCESS)
+            {
+                SetErrorMessage(errorInfo, "JxlEncoderOptionsSetEffort failed.");
+                return EncoderStatus::EncodeError;
+            }
+
+            if (JxlEncoderAddChunkedFrame(
+                frameSettings,
+                i == lastLayerIndex,
+                chunkedFrameInputSource.ToJxlChunkedFrameInputSource()) != JXL_ENC_SUCCESS)
+            {
+                EncoderStatus status = outputProcessor.GetWriteStatus();
+
+                if (status == EncoderStatus::Ok)
+                {
+                    SetErrorMessage(errorInfo, "JxlEncoderAddChunkedFrame failed.");
+                    status = EncoderStatus::EncodeError;
+                }
+
+                return status;
+            }
         }
 
         JxlEncoderCloseInput(enc.get());
 
-        status = outputProcessor.GetWriteStatus();
+        EncoderStatus status = outputProcessor.GetWriteStatus();
 
         if (status != EncoderStatus::Ok)
         {

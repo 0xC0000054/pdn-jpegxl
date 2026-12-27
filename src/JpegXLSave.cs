@@ -14,6 +14,7 @@ using JpegXLFileTypePlugin.Exif;
 using JpegXLFileTypePlugin.Interop;
 using JpegXLFileTypePlugin.Interop.Encoder;
 using PaintDotNet;
+using PaintDotNet.ComponentModel;
 using PaintDotNet.FileTypes;
 using PaintDotNet.Imaging;
 using PaintDotNet.Rendering;
@@ -28,16 +29,13 @@ namespace JpegXLFileTypePlugin
 {
     internal static class JpegXLSave
     {
-        public static unsafe void Save(IReadOnlyFileTypeDocument input,
-                                       Stream output,
-                                       ProgressEventHandler progressEventHandler,
-                                       int quality,
-                                       bool lossless,
-                                       int effort)
+        public static void Save(IReadOnlyFileTypeDocument input,
+                                Stream output,
+                                ProgressEventHandler progressEventHandler,
+                                int quality,
+                                bool lossless,
+                                int effort)
         {
-            // TODO: support more pixel formats
-            using IFileTypeCompositeBitmap<ColorBgra32> compositeBitmap = input.GetCompositeBitmap<ColorBgra32>();
-            using IFileTypeBitmapLock<ColorBgra32> compositeLock = compositeBitmap.Lock();
 
             ProgressCallback? progressCallback = null;
 
@@ -60,11 +58,52 @@ namespace JpegXLFileTypePlugin
             EncoderOptions options = new(quality, lossless, effort);
             EncoderImageMetadata metadata = CreateImageMetadata(input);
 
-            (JpegXLColorSpace colorSpace, bool hasTransparency) = AnalyzeImage(compositeLock.AsRegionPtr(), metadata);
+            if (input.PixelFormat == PixelFormats.Bgra32)
+            {           
+                using IReadOnlyFileTypeDocument<ColorBgra32> document = input.CreateRef<IReadOnlyFileTypeDocument<ColorBgra32>>();
+                
+                List<EncoderLayerInfo> layerInfo = GetLayers(document);
 
-            EncoderImageInfo imageInfo = new(input.Size, colorSpace, hasTransparency);
+                JpegXLColorSpace colorSpace;
+                bool hasTransparency;
 
-            JpegXLNative.SaveImage(compositeLock.AsRegionPtr(), imageInfo, options, metadata, progressCallback, output);
+                if (layerInfo.Count > 0)
+                {
+                    (colorSpace, hasTransparency) = AnalyzeDocument(document, layerInfo, metadata);
+                }
+                else
+                {
+                    // All layers are invisible or fully transparent.
+                    // This is handled as an imaginary single layer that is fully transparent.
+                    // EncoderInputChunkManager treats this as a special case and allocates an image buffer that is initialized to zero.
+                    colorSpace = CanAutoConvertToGrayscale(metadata) ? JpegXLColorSpace.Gray : JpegXLColorSpace.Rgb;
+                    hasTransparency = true;
+
+                    SizeInt32 size = input.Size;
+                    EncoderLayerInfo encoderLayerInfo = new(string.Empty,
+                                                            MappedPDNBlendMode.Normal,
+                                                            new JpegXLRectInt32(0, 0, size.Width, size.Height),
+                                                            EncoderLayerInfo.BlankImageLayerIndex);
+
+                    layerInfo.Add(encoderLayerInfo);
+                }
+                
+
+                EncoderImageInfo imageInfo = new(input.Size, colorSpace, hasTransparency, layerInfo);
+
+                JpegXLNative.SaveImage(document, imageInfo, options, metadata, progressCallback, output);
+            }
+            else
+            {
+                throw new FormatException("Only Bgra32 documents are supported.");
+            }
+        }
+
+        private static bool CanAutoConvertToGrayscale(EncoderImageMetadata metadata)
+        {
+            // Don't auto-convert images with a color profile (ICC or CICP) to gray scale.
+            // The image's profile is RGB, and RGB profiles should not be used with a gray scale image.
+            return metadata.iccProfile.IsEmpty && !metadata.hasCicpColorInfo;
         }
 
         private static EncoderImageMetadata CreateImageMetadata(IReadOnlyFileTypeDocument input)
@@ -170,36 +209,111 @@ namespace JpegXLFileTypePlugin
             return items.Count == 0 ? null : items;
         }
 
-        private static (JpegXLColorSpace, bool hasTransparency) AnalyzeImage(RegionPtr<ColorBgra32> region, EncoderImageMetadata metadata)
+        private static (JpegXLColorSpace, bool hasTransparency) AnalyzeDocument(IReadOnlyFileTypeDocument<ColorBgra32> document,
+                                                                                IReadOnlyList<EncoderLayerInfo> encoderLayerInfos,
+                                                                                EncoderImageMetadata metadata)
         {
             bool gray = true;
             bool hasTransparency = false;
 
-            foreach (RegionRowPtr<ColorBgra32> row in region.Rows)
-            {
-                foreach (ColorBgra32 pixel in row)
-                {
-                    if (!(pixel.R == pixel.G && pixel.G == pixel.B))
-                    {
-                        gray = false;
-                    }
+            IReadOnlyFileTypeLayerList<ColorBgra32> layerList = document.Layers;
 
-                    if (pixel.A < 255)
+            foreach (EncoderLayerInfo info in encoderLayerInfos)
+            {
+                IReadOnlyFileTypeLayer<ColorBgra32> layer = layerList[info.DocumentLayerIndex];
+
+                using (IFileTypeBitmapSource<ColorBgra32> bitmap = layer.GetBitmap())
+                {
+                    using (IFileTypeBitmapLock<ColorBgra32> bitmapLock = bitmap.Lock())
                     {
-                        hasTransparency = true;
+                        RegionPtr<ColorBgra32> region = bitmapLock.AsRegionPtr();
+
+                        foreach (RegionRowPtr<ColorBgra32> row in region.Rows)
+                        {
+                            foreach (ColorBgra32 pixel in row)
+                            {
+                                if (!(pixel.R == pixel.G && pixel.G == pixel.B))
+                                {
+                                    gray = false;
+                                }
+
+                                if (pixel.A < 255)
+                                {
+                                    hasTransparency = true;
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // Don't auto-convert images with a color profile (ICC or CICP) to gray scale.
-            // The image's profile is RGB, and RGB profiles should not be used with a gray scale image.
-            if (gray && metadata.iccProfile.IsEmpty && !metadata.hasCicpColorInfo)
+            if (gray && CanAutoConvertToGrayscale(metadata))
             {
                 return (JpegXLColorSpace.Gray, hasTransparency);
             }
             else
             {
                 return (JpegXLColorSpace.Rgb, hasTransparency);
+            }
+        }
+
+        private static List<EncoderLayerInfo> GetLayers(IReadOnlyFileTypeDocument<ColorBgra32> document)
+        { 
+            List<EncoderLayerInfo> infos = [];
+
+            IReadOnlyFileTypeLayerList<ColorBgra32> layers = document.Layers;
+
+            for (int i = 0; i < layers.Count; i++)
+            {
+                IReadOnlyFileTypeLayer<ColorBgra32> layer = layers[i];
+
+                // As a file size optimization, we skip layers that
+                // are invisible or fully transparent.
+                if (!layer.Visible || IsFullyTransparent(layer))
+                {
+                    continue;
+                }
+
+                MappedPDNBlendMode blendMode = layer.BlendMode switch
+                {
+                    LayerBlendMode.Additive => MappedPDNBlendMode.Additive,
+                    _ => MappedPDNBlendMode.Normal,
+                };
+
+                SizeInt32 layerSize = layer.Size;
+
+                EncoderLayerInfo layerInfo = new(layer.Name,
+                                                 blendMode,
+                                                 new JpegXLRectInt32(0, 0, layerSize.Width, layerSize.Height),
+                                                 i);
+
+                infos.Add(layerInfo);
+            }
+
+            return infos;
+
+            static bool IsFullyTransparent(IReadOnlyFileTypeLayer<ColorBgra32> layer)
+            {
+                using (IFileTypeBitmapSource<ColorBgra32> bitmap = layer.GetBitmap())
+                {
+                    using (IFileTypeBitmapLock<ColorBgra32> bitmapLock = bitmap.Lock())
+                    {
+                        RegionPtr<ColorBgra32> region = bitmapLock.AsRegionPtr();
+
+                        foreach (var row in region.Rows)
+                        {
+                            foreach (var pixel in row)
+                            {
+                                if (pixel.A > 0)
+                                {
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return true;
             }
         }
     }

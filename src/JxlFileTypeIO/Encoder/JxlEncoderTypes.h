@@ -31,11 +31,23 @@ struct EncoderOptions
     bool lossless;
 };
 
+struct EncoderLayerInfo
+{
+    char* nameUTF8;
+    MappedPDNBlendMode blendMode;
+    JpegXLRectInt32 bounds;
+    // The index of the layer in the Paint.NET document.
+    // This allows invisible layers to be skipped.
+    int32_t documentLayerIndex;
+};
+
 struct EncoderImageInfo
 {
     uint32_t width;
     uint32_t height;
     ImageColorSpace colorSpace;
+    uint32_t layerCount;
+    EncoderLayerInfo* layerInfo;
     bool hasTransparency;
 };
 
@@ -71,12 +83,14 @@ struct IOCallbacks
 };
 
 typedef void* (__stdcall* EncoderGetColorChannelDataAt)(
+    int32_t layerIndex,
     size_t cropX,
     size_t cropY,
     size_t cropWidth,
     size_t cropHeight,
     size_t* rowOffset);
 typedef void* (__stdcall* EncoderGeExtraChannelDataAt)(
+    int32_t layerIndex,
     size_t extraChannelIndex,
     size_t cropX,
     size_t cropY,
