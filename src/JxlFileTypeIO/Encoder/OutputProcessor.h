@@ -21,11 +21,6 @@ public:
     OutputProcessor(IOCallbacks* callbacks);
 
     EncoderStatus GetWriteStatus() const;
-    void InitializeProgressReporting(
-        ProgressProc progressCallback,
-        int32_t initialProgressPercentage,
-        int32_t maxProgressPercentage,
-        int32_t progressStep);
     JxlEncoderOutputProcessor ToJxlOutputProcessor();
 
 private:
@@ -39,15 +34,10 @@ private:
     void Seek(uint64_t position);
     void SetFinalizedPosition(uint64_t finalizedPosition);
 
-    bool ReportProgress();
     void SetWriteStatusIfFailed(EncoderStatus status);
 
     IOCallbacks* callbacks;
     std::vector<uint8_t> buffer;
-    ProgressProc progressCallback; 
     EncoderStatus status;
-    int32_t progressPercentage;
-    int32_t maxProgressPercentage;
-    int32_t progressStep;
 };
 

@@ -41,7 +41,7 @@ namespace JpegXLFileTypePlugin
 
             if (progressEventHandler != null)
             {
-                progressCallback = new ProgressCallback(delegate (int progress)
+                progressCallback = new ProgressCallback(delegate (double progress)
                 {
                     try
                     {

@@ -68,7 +68,7 @@ struct EncoderImageMetadata
     uint8_t cicpVideoFullRangeFlag;
 };
 
-typedef bool(__stdcall* ProgressProc)(int32_t progressPrecentage);
+typedef bool(__stdcall* ProgressProc)(double progressPrecentage);
 
 typedef EncoderStatus(__stdcall* WriteCallback)(const uint8_t* buffer, size_t sizeInBytes);
 typedef EncoderStatus(__stdcall* SeekCallback)(uint64_t position);

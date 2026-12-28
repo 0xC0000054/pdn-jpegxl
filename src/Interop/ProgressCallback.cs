@@ -16,5 +16,5 @@ namespace JpegXLFileTypePlugin.Interop
 {
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     [return: MarshalAs(UnmanagedType.U1)]
-    internal delegate bool ProgressCallback(int progressPercentage);
+    internal delegate bool ProgressCallback(double progressPercentage);
 }

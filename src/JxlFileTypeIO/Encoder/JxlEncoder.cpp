@@ -289,15 +289,6 @@ EncoderStatus EncoderWriteImage(
             return EncoderStatus::UserCanceled;
         }
 
-        // The libjxl process output loop reserves the 40% to 90% range of the progress percentage.
-        // If the process output loop takes more than 10 iterations the progress bar will stop at 90% but the
-        // progress callback will still be called to allow for cancellation.
-        outputProcessor.InitializeProgressReporting(
-            progressCallback,
-            30,
-            90,
-            5);
-
         JxlEncoderFrameSettings* frameSettings = JxlEncoderFrameSettingsCreate(enc.get(), nullptr);
 
         if (!frameSettings)
@@ -311,8 +302,23 @@ EncoderStatus EncoderWriteImage(
         const uint32_t lastLayerIndex = layerCount - 1;
         const JpegXLRectInt32 imageBounds(0, 0, imageInfo->width, imageInfo->height);
 
+        // We reserve the 30% to 90% range of the progress percentage
+        // for frame encode progress reporting.
+
+        constexpr double initialFrameProgressPercentage = 30;
+        constexpr double maxFrameProgressPercentage = 90;
+        constexpr double frameProgressPercentageRange = maxFrameProgressPercentage - initialFrameProgressPercentage;
+        const double frameProgressStep = frameProgressPercentageRange / static_cast<double>(imageInfo->layerCount);
+        double progress = initialFrameProgressPercentage;
+
         for (uint32_t i = 0; i < layerCount; i++)
         {
+            if (!progressCallback(progress))
+            {
+                return EncoderStatus::UserCanceled;
+            }
+            progress += frameProgressStep;
+
             const EncoderLayerInfo& layer = layers[i];
 
             chunkedFrameInputSource.SetLayerIndex(layer.documentLayerIndex);

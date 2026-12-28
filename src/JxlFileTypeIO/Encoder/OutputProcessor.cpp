@@ -17,29 +17,13 @@ static constexpr size_t maxBufferSize = 65536;
 OutputProcessor::OutputProcessor(IOCallbacks* callbacks)
     : callbacks(callbacks),
       buffer(maxBufferSize),
-      status(EncoderStatus::Ok),
-      progressCallback(nullptr),
-      progressPercentage(0),
-      maxProgressPercentage(0),
-      progressStep(0)
+      status(EncoderStatus::Ok)
 {
 }
 
 EncoderStatus OutputProcessor::GetWriteStatus() const
 {
     return status;
-}
-
-void OutputProcessor::InitializeProgressReporting(
-    ProgressProc progressCallback,
-    int32_t initialProgressPercentage,
-    int32_t maxProgressPercentage,
-    int32_t progressStep)
-{
-    this->progressCallback = progressCallback;
-    this->progressPercentage = initialProgressPercentage;
-    this->maxProgressPercentage = maxProgressPercentage;
-    this->progressStep = progressStep;
 }
 
 JxlEncoderOutputProcessor OutputProcessor::ToJxlOutputProcessor()
@@ -76,7 +60,7 @@ void OutputProcessor::SetFinalizedPositionStatic(void* opaque, uint64_t finalize
 
 void* OutputProcessor::GetBuffer(size_t* size)
 {
-    if (status != EncoderStatus::Ok || !ReportProgress())
+    if (status != EncoderStatus::Ok)
     {
         // Returning a null pointer and a size of 0 will tell the library
         // to stop processing and return an error.
@@ -101,28 +85,6 @@ void OutputProcessor::Seek(uint64_t position)
 
 void OutputProcessor::SetFinalizedPosition(uint64_t finalizedPosition)
 {
-}
-
-bool OutputProcessor::ReportProgress()
-{
-    bool result = true;
-
-    if (progressCallback)
-    {
-        if (progressPercentage < maxProgressPercentage)
-        {
-            progressPercentage += progressStep;
-        }
-
-        result = progressCallback(progressPercentage);
-
-        if (!result)
-        {
-            status = EncoderStatus::UserCanceled;
-        }
-    }
-
-    return result;
 }
 
 void OutputProcessor::SetWriteStatusIfFailed(EncoderStatus status)
