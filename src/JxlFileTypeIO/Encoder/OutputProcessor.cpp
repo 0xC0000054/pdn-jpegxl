@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////
 
 #include "OutputProcessor.h"
-#include "Windows.h"
 
 static constexpr size_t maxBufferSize = 65536;
 
@@ -84,7 +83,7 @@ void* OutputProcessor::GetBuffer(size_t* size)
         return nullptr;
     }
 
-    *size = min(maxBufferSize, *size);
+    *size = std::min(maxBufferSize, *size);
 
     if (buffer.size() < *size)
     {
@@ -131,21 +130,10 @@ bool OutputProcessor::ReportProgress()
     return result;
 }
 
-void OutputProcessor::SetWriteStatusIfFailed(int hr)
+void OutputProcessor::SetWriteStatusIfFailed(EncoderStatus status)
 {
-    if (FAILED(hr))
+    if (status != EncoderStatus::Ok)
     {
-        switch (hr)
-        {
-        case E_ABORT:
-            status = EncoderStatus::UserCanceled;
-            break;
-        case E_OUTOFMEMORY:
-            status = EncoderStatus::OutOfMemory;
-            break;
-        default:
-            status = EncoderStatus::WriteError;
-            break;
-        }
+        this->status = status;
     }
 }

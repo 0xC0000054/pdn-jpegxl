@@ -49,9 +49,9 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
             };
         }
 
-        private unsafe int Write(byte* buffer, nuint count)
+        private unsafe EncoderStatus Write(byte* buffer, nuint count)
         {
-            int hr = HResult.S_OK;
+            EncoderStatus status = EncoderStatus.Ok;
 
             try
             {
@@ -71,25 +71,25 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
                 }
                 else
                 {
-                    hr = HResult.E_POINTER;
+                    status = EncoderStatus.NullParameter;
                 }
             }
             catch (OperationCanceledException)
             {
-                hr = HResult.E_ABORT;
+                status = EncoderStatus.UserCancelled;
             }
             catch (Exception ex)
             {
                 ExceptionInfo = ExceptionDispatchInfo.Capture(ex);
-                hr = ex.HResult;
+                status = ex is OutOfMemoryException ? EncoderStatus.OutOfMemory : EncoderStatus.WriteError;
             }
 
-            return hr;
+            return status;
         }
 
-        private int Seek(ulong offset)
+        private EncoderStatus Seek(ulong offset)
         {
-            int hr = HResult.S_OK;
+            EncoderStatus status = EncoderStatus.Ok;
 
             try
             {
@@ -97,20 +97,20 @@ namespace JpegXLFileTypePlugin.Interop.Encoder
 
                 if (newPosition != (long)offset)
                 {
-                    hr = HResult.SeekError;
+                    status = EncoderStatus.WriteError;
                 }
             }
             catch (OperationCanceledException)
             {
-                hr = HResult.E_ABORT;
+                status = EncoderStatus.UserCancelled;
             }
             catch (Exception ex)
             {
                 ExceptionInfo = ExceptionDispatchInfo.Capture(ex);
-                hr = ex.HResult;
+                status = ex is OutOfMemoryException ? EncoderStatus.OutOfMemory : EncoderStatus.WriteError; 
             }
 
-            return hr;
+            return status;
         }
     }
 }

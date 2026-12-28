@@ -15,10 +15,10 @@ using System.Runtime.InteropServices;
 namespace JpegXLFileTypePlugin.Interop.Encoder
 {
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    internal unsafe delegate int WriteDelegate(byte* buffer, nuint count);
+    internal unsafe delegate EncoderStatus WriteDelegate(byte* buffer, nuint count);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    internal delegate int SeekDelegate(ulong offset);
+    internal delegate EncoderStatus SeekDelegate(ulong offset);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct IOCallbacks

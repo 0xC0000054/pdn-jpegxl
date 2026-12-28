@@ -41,7 +41,7 @@ private:
     void SetFinalizedPosition(uint64_t finalizedPosition);
 
     bool ReportProgress();
-    void SetWriteStatusIfFailed(int hr);
+    void SetWriteStatusIfFailed(EncoderStatus status);
 
     IOCallbacks* callbacks;
     std::vector<uint8_t> buffer;
