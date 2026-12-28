@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////
 
 #pragma once
-#include "Common.h"
 #include "JxlEncoderTypes.h"
 #include "jxl/encode.h"
 #include <vector>
@@ -45,8 +44,8 @@ private:
 
     IOCallbacks* callbacks;
     std::vector<uint8_t> buffer;
+    ProgressProc progressCallback; 
     EncoderStatus status;
-    ProgressProc progressCallback;
     int32_t progressPercentage;
     int32_t maxProgressPercentage;
     int32_t progressStep;
