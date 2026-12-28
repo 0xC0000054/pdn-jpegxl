@@ -71,17 +71,17 @@ void ChunkedFrameInputSource::GetExtraChannelsPixelFormat(size_t extraChannelInd
     *pixelFormat = this->pixelFormat;
 }
 
-const void* ChunkedFrameInputSource::GetColorChannelDataAt(size_t xpos, size_t ypos, size_t xsize, size_t ysize, size_t* rowOffset)
+const void* ChunkedFrameInputSource::GetColorChannelDataAt(size_t xpos, size_t ypos, size_t xsize, size_t ysize, size_t* rowOffset) const
 {
     return callbacks->GetColorChannelDataAt(layerIndex, xpos, ypos, xsize, ysize, rowOffset);
 }
 
-const void* ChunkedFrameInputSource::GetExtraChannelDataAt(size_t extraChannelIndex, size_t xpos, size_t ypos, size_t xsize, size_t ysize, size_t* rowOffset)
+const void* ChunkedFrameInputSource::GetExtraChannelDataAt(size_t extraChannelIndex, size_t xpos, size_t ypos, size_t xsize, size_t ysize, size_t* rowOffset) const
 {
     return callbacks->GetExtraChannelDataAt(layerIndex, extraChannelIndex, xpos, ypos, xsize, ysize, rowOffset);
 }
 
-void ChunkedFrameInputSource::ReleaseBuffer(const void* buffer)
+void ChunkedFrameInputSource::ReleaseBuffer(const void* buffer) const
 {
     callbacks->ReleaseBuffer(buffer);
 }

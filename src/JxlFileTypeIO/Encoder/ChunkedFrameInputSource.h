@@ -50,15 +50,15 @@ private:
         size_t ypos,
         size_t xsize,
         size_t ysize,
-        size_t* rowOffset);
+        size_t* rowOffset) const;
     const void* GetExtraChannelDataAt(
         size_t extraChannelIndex,
         size_t xpos,
         size_t ypos,
         size_t xsize,
         size_t ysize,
-        size_t* rowOffset);
-    void ReleaseBuffer(const void* buffer);
+        size_t* rowOffset) const;
+    void ReleaseBuffer(const void* buffer) const;
 
     EncoderInputChunkCallbacks* callbacks;
     JxlPixelFormat pixelFormat;
