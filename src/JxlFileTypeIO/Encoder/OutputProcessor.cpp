@@ -16,6 +16,7 @@ static constexpr size_t maxBufferSize = 65536;
 
 OutputProcessor::OutputProcessor(IOCallbacks* callbacks)
     : callbacks(callbacks),
+      buffer(maxBufferSize),
       status(EncoderStatus::Ok),
       progressCallback(nullptr),
       progressPercentage(0),
@@ -83,13 +84,7 @@ void* OutputProcessor::GetBuffer(size_t* size)
         return nullptr;
     }
 
-    *size = std::min(maxBufferSize, *size);
-
-    if (buffer.size() < *size)
-    {
-        buffer.resize(*size);
-    }
-
+    *size = maxBufferSize;
     return buffer.data();
 }
 
